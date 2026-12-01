@@ -1,5 +1,9 @@
 # Journal des changements
 
+## À venir
+
+- **Photos** : deux photos ajoutées au même instant restent dans l'ordre de leur ajout, dans la liste comme dans l'export.
+
 ## 2.0.0 — première version publique
 
 Première version publique de VineNote, application à héberger soi-même, sous licence AGPL-3.0.

@@ -45,7 +45,12 @@ export class Photos {
       transaction(this.#db, () => {
         this.#room(asin);
         const stamp = now.toISOString();
-        this.#db.prepare('INSERT INTO photos (id, asin, uploaded_by, size_bytes, created_at) VALUES (?, ?, ?, ?, ?)').run(id, asin, userId, bytes.length, stamp);
+        // Les photos d'un article se suivent dans l'ordre de leur ajout. Deux photos arrivées
+        // dans la même milliseconde ne portent donc jamais la même date : sans cela, c'est leur
+        // identifiant, tiré au hasard, qui les départagerait.
+        const { last } = this.#db.prepare('SELECT MAX(created_at) AS last FROM photos WHERE asin = ?').get(asin);
+        const createdAt = last && last >= stamp ? new Date(Date.parse(last) + 1).toISOString() : stamp;
+        this.#db.prepare('INSERT INTO photos (id, asin, uploaded_by, size_bytes, created_at) VALUES (?, ?, ?, ?, ?)').run(id, asin, userId, bytes.length, createdAt);
         this.#db.prepare('UPDATE items SET photos_purged_at = NULL, updated_at = ? WHERE asin = ?').run(stamp, asin);
       });
     } catch (error) {

@@ -55,6 +55,28 @@ test('photos: stored once on disk, listed on their item, capped at ten, refused 
   for (const bad of ['0'.repeat(32), 'A'.repeat(32), '../x', '', null]) assert.throws(() => photos.find(bad), { status: 404 });
 });
 
+test('photos added at the same instant keep the order they were added in', async t => {
+  const { store, photos } = open(t);
+  store.importItems([order('B000000001'), order('B000000002')], 'orders', ago(10));
+  // Six photos au même instant : sans départage, leur ordre serait celui de leurs identifiants,
+  // tirés au hasard, soit le bon une fois sur 720.
+  const ids = [];
+  for (let index = 0; index < 6; index++) ids.push(await photos.add('B000000001', jpeg(100 + index), null, NOW));
+  const listed = store.getItem('B000000001').photos;
+  assert.deepEqual(listed.map(photo => photo.id), ids);
+  assert.deepEqual(listed.map(photo => photo.createdAt), [0, 1, 2, 3, 4, 5].map(ms => iso(new Date(NOW.getTime() + ms))));
+  assert.deepEqual(store.listItems().items.find(item => item.asin === 'B000000001').photos, listed);
+  // La date de l'article, elle, reste celle de l'écriture : elle sert de repère aux relectures.
+  assert.equal(store.getItem('B000000001').updatedAt, iso(NOW));
+
+  // Une photo datée d'avant les autres se range quand même après elles : l'ordre d'ajout prime.
+  const late = await photos.add('B000000001', jpeg(200), null, ago(1));
+  assert.equal(store.getItem('B000000001').photos.at(-1).id, late);
+  // Les photos d'un autre article ne décalent rien.
+  await photos.add('B000000002', jpeg(300), null, NOW);
+  assert.equal(store.getItem('B000000002').photos[0].createdAt, iso(NOW));
+});
+
 test('removing a photo deletes its file; an item that still has photos cannot be deleted', async t => {
   const { store, photos, dir } = open(t);
   store.importItems([order('B000000001')], 'orders', ago(10));
