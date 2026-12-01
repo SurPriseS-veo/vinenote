@@ -1,0 +1,11 @@
+# Construit l'image de VineNote depuis les sources au lieu de la télécharger. Ce fichier
+# s'ajoute à docker-compose.yml, depuis une copie du dépôt :
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# La première construction compile l'application et télécharge le SDK Flutter : de deux à
+# dix minutes selon la machine et la connexion, et quelques gigaoctets de cache de construction.
+services:
+  vinenote:
+    build: .
+    image: ${VINENOTE_IMAGE:-vinenote:local}

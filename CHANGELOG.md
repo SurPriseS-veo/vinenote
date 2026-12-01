@@ -9,5 +9,5 @@ Première version publique de VineNote, application à héberger soi-même, sous
 - **Photos** : conservées sur le disque de l'instance, avec un nettoyage à la demande des photos des articles validés depuis longtemps.
 - **Extension 2.0** : adresse du serveur et jeton d'accès saisis par l'utilisateur ; l'accès au serveur est demandé au navigateur pour cette adresse seulement.
 - **Agents IA** : serveur MCP (`/mcp`) pour lire les articles et les statistiques et enregistrer un brouillon d'avis, sans suppression ni accès aux comptes.
-- **Docker** : une seule image (serveur + application web), un volume de données, conteneur en lecture seule sous un compte sans privilège.
+- **Docker** : une seule image (serveur + application web), un volume de données, conteneur en lecture seule sous un compte sans privilège. L'image est publiée toute prête pour les processeurs Intel et AMD 64 bits et ARM 64 bits (`ghcr.io/surprises-veo/vinenote`).
 - **Export** : archive ZIP du foyer (articles, avis, photos), lisible sans VineNote.

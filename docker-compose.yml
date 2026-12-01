@@ -1,17 +1,26 @@
 # Instance VineNote : un conteneur (serveur + application web) et un volume pour la
-# base SQLite et les photos.
+# base SQLite et les photos. L'image est téléchargée toute prête, pour les processeurs
+# Intel et AMD 64 bits comme pour les ARM 64 bits.
 #
-#   docker compose up -d --build
+#   docker compose up -d
 #
-# Réglages : copier .env.example vers .env. Guide : README.md, « Installation ».
+# Ce fichier se suffit à lui-même : il se colle tel quel dans une pile Portainer.
+# Réglages, tous facultatifs, dans un fichier .env placé à côté de lui (modèle : .env.example)
+# ou dans les variables d'environnement de la pile :
+#   VINENOTE_BIND  adresse d'écoute sur la machine hôte (127.0.0.1 ; 0.0.0.0 pour le réseau)
+#   VINENOTE_PORT  port sur la machine hôte (8080)
+#   TRUST_PROXY    true derrière un proxy HTTPS
+# Guide : README.md, « Installation ». Pour construire l'image depuis les sources au lieu
+# de la télécharger : docker-compose.build.yml.
+name: vinenote
 services:
   vinenote:
-    build: .
-    image: ${VINENOTE_IMAGE:-vinenote:local}
+    image: ${VINENOTE_IMAGE:-ghcr.io/surprises-veo/vinenote:2}
     restart: unless-stopped
     init: true
     ports:
-      # Par défaut, l'instance n'est joignable que depuis cette machine (voir .env.example).
+      # Par défaut, l'instance n'est joignable que depuis cette machine : tant qu'aucun
+      # compte n'existe, la première personne qui l'ouvre en devient l'administrateur.
       - "${VINENOTE_BIND:-127.0.0.1}:${VINENOTE_PORT:-8080}:8080"
     environment:
       TRUST_PROXY: "${TRUST_PROXY:-false}"

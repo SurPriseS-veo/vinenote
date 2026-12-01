@@ -11,27 +11,27 @@ Carnet de suivi Amazon Vine à héberger soi-même : commandes, avis, photos et 
 
 ## Installation
 
-Trois étapes : lancer le serveur, créer votre compte, installer l'extension dans votre navigateur. Comptez une vingtaine de minutes la première fois, dont une bonne moitié à attendre que Docker construise l'application.
+Trois étapes : lancer le serveur, créer votre compte, installer l'extension dans votre navigateur. Comptez une dizaine de minutes.
 
 ### 1. Lancer le serveur
 
 Il vous faut :
 
-- une machine allumée quand vous utilisez VineNote : votre ordinateur suffit pour essayer, un NAS ou un petit serveur convient à l'usage quotidien ;
-- [Docker](https://docs.docker.com/get-started/get-docker/) : Docker Desktop sous Windows et macOS ; sous Linux, Docker Engine et son extension Compose ;
-- [Git](https://git-scm.com/downloads), pour récupérer le code puis les mises à jour.
+- une machine allumée quand vous utilisez VineNote : votre ordinateur suffit pour essayer, un NAS ou un petit serveur convient à l'usage quotidien. Son processeur doit être un Intel ou AMD 64 bits, ou un ARM 64 bits ;
+- [Docker](https://docs.docker.com/get-started/get-docker/) : Docker Desktop sous Windows et macOS ; sous Linux, Docker Engine et son extension Compose.
 
 Dans un terminal :
 
 ```
-git clone https://github.com/SurPriseS-veo/vinenote.git
+mkdir vinenote
 cd vinenote
-docker compose up -d --build
+curl -fsSLO https://raw.githubusercontent.com/SurPriseS-veo/vinenote/main/docker-compose.yml
+docker compose up -d
 ```
 
-La première fois, Docker télécharge de quoi compiler l'application, puis la construit : une dizaine de minutes sur un ordinateur récent, et quelques gigaoctets de cache de construction. Sur une petite machine, c'est plus long ; la construction n'a pas été essayée sur un processeur ARM. Les démarrages suivants sont immédiats.
+Sous Windows, dans PowerShell, écrivez `curl.exe` à la place de `curl`.
 
-Pour vérifier que l'instance tourne :
+La troisième commande télécharge le fichier de lancement, la dernière télécharge VineNote et le démarre : une minute ou deux selon votre connexion. Pour vérifier que l'instance tourne :
 
 ```
 docker compose ps
@@ -47,13 +47,14 @@ Les autres membres du foyer se créent ensuite dans **Paramètres → Foyer → 
 
 ### 3. Installer l'extension
 
-L'extension lit vos pages Amazon Vine et envoie commandes et avis à votre instance. Elle s'installe dans Chrome ou Edge, sur l'ordinateur où vous consultez Amazon. Le dossier `extension` du code doit s'y trouver : si le serveur est sur une autre machine, téléchargez le code sur cet ordinateur aussi (sur la page du dépôt, **Code → Download ZIP**, puis décompressez l'archive).
+L'extension lit vos pages Amazon Vine et envoie commandes et avis à votre instance. Elle s'installe dans Chrome ou Edge, sur l'ordinateur où vous consultez Amazon.
 
-1. Dans VineNote, ouvrez **Paramètres → Extension et agents IA → Créer un jeton d'accès** et choisissez la portée « Extension du navigateur ». Copiez le jeton : il n'est affiché qu'une fois.
-2. Dans le navigateur, ouvrez `chrome://extensions` (ou `edge://extensions`), activez le **mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** (« Load unpacked ») et choisissez le dossier `extension`.
-3. Cliquez sur l'icône de l'extension, ouvrez **Connexion au serveur**, saisissez l'adresse de l'instance (`http://localhost:8080` si elle tourne sur cet ordinateur) et collez le jeton.
-4. Cliquez sur **Enregistrer et vérifier** et acceptez l'accès que demande le navigateur : l'extension affiche le nom de votre foyer.
-5. Connecté à Amazon dans ce navigateur, lancez depuis l'extension l'import des commandes, puis celui des avis. Vos articles apparaissent dans VineNote.
+1. Téléchargez [le code de VineNote](https://github.com/SurPriseS-veo/vinenote/archive/refs/heads/main.zip) et décompressez l'archive : l'extension est son dossier `extension`.
+2. Dans VineNote, ouvrez **Paramètres → Extension et agents IA → Créer un jeton d'accès** et choisissez la portée « Extension du navigateur ». Copiez le jeton : il n'est affiché qu'une fois.
+3. Dans le navigateur, ouvrez `chrome://extensions` (ou `edge://extensions`), activez le **mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** (« Load unpacked ») et choisissez le dossier `extension`.
+4. Cliquez sur l'icône de l'extension, ouvrez **Connexion au serveur**, saisissez l'adresse de l'instance (`http://localhost:8080` si elle tourne sur cet ordinateur) et collez le jeton.
+5. Cliquez sur **Enregistrer et vérifier** et acceptez l'accès que demande le navigateur : l'extension affiche le nom de votre foyer.
+6. Connecté à Amazon dans ce navigateur, lancez depuis l'extension l'import des commandes, puis celui des avis. Vos articles apparaissent dans VineNote.
 
 Le détail (reprise d'un import interrompu, limites connues) est dans [extension/README.md](extension/README.md).
 
@@ -61,8 +62,8 @@ Le détail (reprise d'un import interrompu, limites connues) est dans [extension
 
 Par défaut, seule la machine qui héberge l'instance peut l'ouvrir. Créez d'abord votre compte, puis choisissez :
 
-- **Sur votre réseau local, en HTTP** : copiez `.env.example` vers `.env`, mettez-y `VINENOTE_BIND=0.0.0.0`, puis relancez `docker compose up -d`. L'instance s'ouvre alors dans un navigateur à l'adresse `http://<adresse de la machine>:8080`. À réserver à un réseau de confiance : en HTTP, mots de passe et jetons circulent en clair.
-- **Depuis l'extérieur, en HTTPS** : placez l'instance derrière un proxy HTTPS (celui de votre NAS, Caddy, Traefik, nginx…) qui transmet vers `http://127.0.0.1:8080`, et mettez `TRUST_PROXY=true` dans `.env`. Les précautions sont dans [SECURITY.md](SECURITY.md).
+- **Sur votre réseau local, en HTTP** : à côté de `docker-compose.yml`, créez un fichier nommé `.env` qui contient la ligne `VINENOTE_BIND=0.0.0.0`, puis relancez `docker compose up -d`. L'instance s'ouvre alors dans un navigateur à l'adresse `http://<adresse de la machine>:8080`. À réserver à un réseau de confiance : en HTTP, mots de passe et jetons circulent en clair.
+- **Depuis l'extérieur, en HTTPS** : placez l'instance derrière un proxy HTTPS (celui de votre NAS, Caddy, Traefik, nginx…) qui transmet vers `http://127.0.0.1:8080`, et ajoutez `TRUST_PROXY=true` dans `.env`. Les précautions sont dans [SECURITY.md](SECURITY.md).
 
 Sur un téléphone, ouvrez l'adresse de l'instance dans le navigateur : c'est la même application que sur l'ordinateur. L'application Android, elle, exige HTTPS, et il n'y a pas d'APK à télécharger : elle se compile depuis les sources, voir [App-mobile/README.md](App-mobile/README.md).
 
@@ -72,10 +73,10 @@ Les commandes se lancent depuis le dossier `vinenote`.
 
 | Besoin | Comment |
 | --- | --- |
-| Mettre à jour | `git pull`, puis `docker compose up -d --build` : les données restent dans le volume |
+| Mettre à jour | `docker compose pull`, puis `docker compose up -d` : les données restent dans le volume |
 | Arrêter, relancer | `docker compose stop`, puis `docker compose start` |
 | Lire le journal | `docker compose logs -f vinenote` |
-| Changer un réglage | Copier `.env.example` vers `.env`, le modifier (adresse et port d'écoute, proxy, limites), puis `docker compose up -d` |
+| Changer un réglage | Créer ou modifier le fichier `.env` à côté de `docker-compose.yml` (adresse et port d'écoute, proxy, limites : voir [.env.example](.env.example)), puis `docker compose up -d` |
 | Mot de passe perdu | `docker compose exec vinenote node src/cli.js user reset-password <identifiant>` |
 
 Les données (base SQLite et photos) sont dans le volume `vinenote-data`, monté sur `/data` ; le reste du conteneur est en lecture seule. Pour les sauvegarder, arrêter l'instance le temps de la copie :
@@ -102,9 +103,21 @@ docker compose start
 | `backend/` | Serveur de l'instance : comptes, articles, photos, import de l'extension, serveur MCP ; sert aussi l'application web |
 | `App-mobile/` | Application Flutter : PWA servie par le serveur, et APK Android où l'on saisit l'adresse du serveur |
 | `extension/` | Extension Chromium : lit les pages Amazon Vine et envoie les articles au serveur |
-| `Dockerfile`, `docker-compose.yml` | Image unique (serveur + application web) et son lancement |
-| `tools/` | Essai d'installation de l'image, compilation Android |
+| `Dockerfile`, `docker-compose.yml`, `docker-compose.build.yml` | Image unique (serveur + application web), son lancement, sa construction depuis les sources |
+| `tools/` | Essai d'installation de l'image, publication de l'image, compilation Android |
 | `docs/` | Architecture, design system, guide MCP |
+
+### Construire l'image depuis les sources
+
+Depuis une copie du dépôt, avec Docker :
+
+```
+git clone https://github.com/SurPriseS-veo/vinenote.git
+cd vinenote
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+La première construction compile l'application et télécharge le SDK Flutter : de deux à dix minutes selon la machine et la connexion, et quelques gigaoctets de cache de construction. L'image publiée est fabriquée de la même façon, pour deux architectures, par `tools/release-image.sh`.
 
 ### Sans Docker
 

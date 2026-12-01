@@ -50,7 +50,8 @@ jobs:
 
   # Installation de zéro : l'image unique (serveur + application web) est construite depuis
   # les sources, lancée avec les protections de docker-compose.yml, puis utilisée de bout
-  # en bout. Rien n'est publié : ce dépôt ne pousse aucune image et ne déclenche aucun déploiement.
+  # en bout. Ce flux ne publie rien : l'image n'est poussée que par le flux de publication,
+  # pour une étiquette de version.
   docker:
     runs-on: ubuntu-latest
     needs: [node, flutter]
@@ -69,6 +70,8 @@ jobs:
           export COMPOSE_PROJECT_NAME="vinenote-ci-${GITHUB_RUN_ID:-0}" VINENOTE_IMAGE=vinenote:ci VINENOTE_PORT=18089
           trap 'docker compose down -v >/dev/null 2>&1 || true' EXIT
           docker compose config -q
+          # Le fichier qui construit l'image depuis les sources se lit avec le fichier principal.
+          docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
           # --wait : attend que le HEALTHCHECK de l'image déclare l'instance en bonne santé.
           docker compose up -d --no-build --wait
           docker compose exec -T -e SMOKE_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" \
