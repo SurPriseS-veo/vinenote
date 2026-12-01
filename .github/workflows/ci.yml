@@ -1,0 +1,79 @@
+name: Validate VineNote
+on:
+  push:
+  pull_request:
+
+# Le flux ne fait que lire le dépôt : aucun droit d'écriture, même pour une proposition venue d'ailleurs.
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+      - name: Extension tests
+        working-directory: extension
+        run: npm ci --ignore-scripts && npm test
+      - name: API tests
+        working-directory: backend
+        run: npm ci --ignore-scripts && npm test
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Flutter SDK
+        run: |
+          git init "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" remote add origin https://github.com/flutter/flutter.git
+          git -C "$RUNNER_TEMP/flutter" fetch --depth 1 origin refs/tags/3.47.4:refs/tags/3.47.4
+          git -C "$RUNNER_TEMP/flutter" checkout 9584c6713b324636289d067944a46fd6b49df14b
+          test "$(git -C "$RUNNER_TEMP/flutter" describe --tags --exact-match HEAD)" = "3.47.4"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Resolve locked dependencies
+        working-directory: App-mobile
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze
+        working-directory: App-mobile
+        run: flutter analyze --no-pub
+      - name: Test
+        working-directory: App-mobile
+        run: flutter test --no-pub
+      # --no-web-resources-cdn : la PWA n'appelle aucun serveur tiers pour démarrer.
+      - name: Build web
+        working-directory: App-mobile
+        run: flutter build web --release --no-pub --no-web-resources-cdn
+
+  # Installation de zéro : l'image unique (serveur + application web) est construite depuis
+  # les sources, lancée avec les protections de docker-compose.yml, puis utilisée de bout
+  # en bout. Rien n'est publié : ce dépôt ne pousse aucune image et ne déclenche aucun déploiement.
+  docker:
+    runs-on: ubuntu-latest
+    needs: [node, flutter]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the single image (API + PWA) from sources
+        run: docker build -t vinenote:ci .
+      - name: Install from scratch, use the instance, recreate the container
+        run: sh tools/docker-smoke-test.sh vinenote:ci
+      - name: Start with docker-compose.yml (when the runner has Compose)
+        run: |
+          if ! docker compose version >/dev/null 2>&1; then
+            echo "Compose absent de ce runner : docker-compose.yml n'est pas essayé ici."
+            exit 0
+          fi
+          export COMPOSE_PROJECT_NAME="vinenote-ci-${GITHUB_RUN_ID:-0}" VINENOTE_IMAGE=vinenote:ci VINENOTE_PORT=18089
+          trap 'docker compose down -v >/dev/null 2>&1 || true' EXIT
+          docker compose config -q
+          # --wait : attend que le HEALTHCHECK de l'image déclare l'instance en bonne santé.
+          docker compose up -d --no-build --wait
+          docker compose exec -T -e SMOKE_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" \
+            vinenote node --input-type=module - install < tools/smoke-test.mjs
+      # Le disque du runner est compté : l'image d'essai ne reste pas après le passage.
+      - name: Remove the test image
+        if: always()
+        run: docker rmi -f vinenote:ci >/dev/null 2>&1 || true

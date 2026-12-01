@@ -1,0 +1,36 @@
+# Contexte de la construction de l'image (Dockerfile à la racine).
+.git
+.gitea
+.agents
+.claude
+.cache
+**/.cache
+.env
+.env.*
+**/.env
+**/.env.*
+*.bak
+**/node_modules
+**/.dart_tool
+**/.gradle
+**/.kotlin
+**/.flutter-plugins-dependencies
+**/build
+**/coverage
+**/*.log
+**/*.jks
+**/*.keystore
+**/key.properties
+**/local.properties
+secrets
+builds
+artifacts
+docs
+tools
+# Données d'une instance locale : jamais dans une image.
+data
+backend/data
+# Inutiles aux images : tests et projet Android.
+**/test
+extension/tests
+App-mobile/android

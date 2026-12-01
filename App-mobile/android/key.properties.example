@@ -1,0 +1,6 @@
+# Copier en key.properties, ignoré par Git. Garder une sauvegarde sûre du keystore.
+# Chemin relatif au dossier android ; utiliser / pour les séparateurs.
+storeFile=../../secrets/vine-release.jks
+storePassword=
+keyAlias=vine-release
+keyPassword=

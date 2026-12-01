@@ -1,0 +1,30 @@
+{
+  "orders": {
+    "kind": "orders", "last": true,
+    "rows": [
+      {"header": true},
+      {"asin": "B000000001", "title": "Lampe de test", "date": "24 sept. 2026", "price": "29,99 €"}
+    ]
+  },
+  "approved": {
+    "kind": "reviews", "last": true,
+    "rows": [{"asin": "B000000002", "title": "Article de test", "date": "23/09/2026", "status": "Approuvé", "quality": "Excellent"}]
+  },
+  "pending": {
+    "kind": "reviews", "last": true,
+    "rows": [{"asin": "B000000003", "title": "Lampe Approved", "date": "23/09/2026", "status": "En attente d’approbation"}]
+  },
+  "unknown": {
+    "kind": "reviews", "last": true,
+    "rows": [{"asin": "B000000004", "title": "Approved", "date": "23/09/2026", "status": "Statut indisponible"}]
+  },
+  "rejected": {
+    "kind": "reviews", "last": true,
+    "rows": [{"asin": "B000000005", "title": "Article de test", "date": "23/09/2026", "status": "Not approved", "reviewUrl": "/gp/customer-reviews/R123456"}]
+  },
+  "broken": {
+    "kind": "orders", "last": true,
+    "rows": [{"asin": "B000000001", "date": "24/09/2026"}, {"asin": "invalid", "date": "24/09/2026"}]
+  },
+  "empty": {"kind": "orders", "rows": [], "text": "Aucune commande"}
+}

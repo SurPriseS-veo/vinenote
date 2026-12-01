@@ -1,0 +1,13 @@
+{
+  "name": "vinenote-extension",
+  "version": "2.0.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-isolation=none tests/*.test.js",
+    "preview:popup": "node tests/preview-server.cjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

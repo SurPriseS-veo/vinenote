@@ -1,0 +1,44 @@
+{
+  "name": "VineNote — suivi Amazon Vine",
+  "short_name": "VineNote",
+  "id": "vinenote",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#10b981",
+  "description": "Système de suivi d'articles, workflow de test et rédaction d'avis pour testeurs Amazon Vine.",
+  "lang": "fr-FR",
+  "dir": "ltr",
+  "categories": [
+    "productivity",
+    "utilities",
+    "shopping"
+  ],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/Icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/Icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/Icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/Icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

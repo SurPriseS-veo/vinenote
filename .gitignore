@@ -1,0 +1,48 @@
+*.bak
+
+# Secrets & Variables d'environnement
+.env
+.env.local
+.env.*
+!.env.example
+
+# Flutter & Dart
+App-mobile/.dart_tool/
+App-mobile/.flutter-plugins
+App-mobile/.flutter-plugins-dependencies
+App-mobile/build/
+App-mobile/android/build/
+App-mobile/.packages
+App-mobile/.pub-cache/
+App-mobile/.pub/
+**/.kotlin/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Fichiers OS & IDE
+.vscode/
+.idea/
+*.swp
+!App-mobile/pubspec.lock
+.DS_Store
+Thumbs.db
+*.zip
+
+# Données locales de l'instance (base SQLite, photos)
+data/
+
+# Local runtimes, test results and distribution artifacts
+.cache/
+**/.cache/
+*-debug.log
+**/coverage/
+builds/
+artifacts/
+secrets/
+*.jks
+*.keystore
+**/key.properties

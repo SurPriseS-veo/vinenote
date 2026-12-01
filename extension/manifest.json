@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "VineNote — Synchronisation Amazon Vine",
+  "version": "2.0.0",
+  "description": "Synchronisez vos commandes et avis Amazon Vine avec votre serveur VineNote.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.amazon.fr/vine/*",
+    "https://*.amazon.com/vine/*",
+    "https://*.amazon.de/vine/*",
+    "https://*.amazon.es/vine/*",
+    "https://*.amazon.it/vine/*",
+    "https://*.amazon.co.uk/vine/*",
+    "https://*.amazon.ca/vine/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "VineNote — Synchronisation",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.amazon.fr/vine/*",
+        "https://*.amazon.com/vine/*",
+        "https://*.amazon.de/vine/*",
+        "https://*.amazon.es/vine/*",
+        "https://*.amazon.it/vine/*",
+        "https://*.amazon.co.uk/vine/*",
+        "https://*.amazon.ca/vine/*"
+      ],
+      "js": [
+        "scripts/shared.js",
+        "scripts/parsers.js",
+        "scripts/account-parser.js",
+        "scripts/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "scripts/background.js"
+  },
+  "minimum_chrome_version": "120"
+}

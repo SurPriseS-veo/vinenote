@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:vine_app/core/services/auth_service.dart';
+import 'package:vine_app/main.dart';
+import 'package:vine_app/ui/screens/settings_screen.dart';
+
+import 'support/fake_api.dart';
+
+final _session = 'vns_${'a' * 64}';
+
+const _item = {
+  'asin': 'B0TEST0001',
+  'title': 'Lampe de bureau',
+  'imageUrl': '',
+  'orderDate': '2026-11-02T09:00:00.000Z',
+  'price': '24,99 €',
+  'status': 'received',
+  'photos': <Object>[],
+  'createdAt': '2026-11-02T09:00:00.000Z',
+  'updatedAt': '2026-11-02T09:00:00.000Z',
+};
+
+/// Instance avec un compte, une session valide sur l'appareil et un article.
+FakeApi _instance() => FakeApi()
+  ..on('GET /v1/status', (_) => {'setupRequired': false})
+  ..on('GET /v1/me', (_) => {'user': adminJson})
+  ..on('GET /v1/household', (_) => {'name': 'Foyer test', 'accountStats': null})
+  ..on('GET /v1/items', (_) => {'items': [_item], 'nextCursor': null})
+  ..on('GET /v1/items/counts', (_) => {
+    'total': 1,
+    'ordered': 0,
+    'received': 1,
+    'testing': 0,
+    'reviewed': 0,
+    'validated': 0,
+    'updatedAt': '2026-11-02T09:00:00.000Z',
+  });
+
+void main() {
+  setUpAll(() => initializeDateFormatting('fr_FR', null));
+
+  testWidgets('L’application accepte un écran d’entrée fourni par le test', (tester) async {
+    await tester.pumpWidget(const VineApp(home: Scaffold(body: Text('Entrée de test'))));
+    expect(find.text('Entrée de test'), findsOneWidget);
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!.brightness, Brightness.dark);
+  });
+
+  testWidgets('Avec une session valide, l’application ouvre la liste des articles', (tester) async {
+    final api = _instance();
+    final auth = AuthService(store: MemoryStore(server: FakeApi.origin, token: _session), web: false);
+    await tester.pumpWidget(VineApp(home: AuthGate(auth: auth)));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Lampe de bureau'), findsWidgets);
+    expect(api.requests.where((request) => request.url.path == '/v1/items').first.headers['authorization'], 'Bearer $_session');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Sans session, l’application demande la connexion', (tester) async {
+    final api = _instance();
+    final auth = AuthService(store: MemoryStore(server: FakeApi.origin), web: false);
+    await tester.pumpWidget(VineApp(home: AuthGate(auth: auth)));
+    await tester.pump();
+
+    expect(find.text('Votre espace Vine'), findsOneWidget);
+    expect(find.text('Se connecter'), findsOneWidget);
+    expect(api.count('GET /v1/items'), 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Une session perdue referme les écrans ouverts et ramène à la connexion', (tester) async {
+    final api = _instance();
+    final store = MemoryStore(server: FakeApi.origin, token: _session);
+    final auth = AuthService(store: store, web: false);
+    await tester.pumpWidget(VineApp(home: AuthGate(auth: auth)));
+    await tester.pump();
+    await tester.pump();
+    expect(auth.stage, AuthStage.signedIn);
+
+    // Le serveur ne reconnaît plus la session au moment où les réglages s'ouvrent.
+    api.fail('GET /v1/tokens', 401, 'Session expirée.');
+    api.fail('GET /v1/photos/usage', 401, 'Session expirée.');
+    api.fail('GET /v1/users', 401, 'Session expirée.');
+    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.pumpAndSettle();
+
+    expect(auth.stage, AuthStage.signedOut);
+    expect(store.token, isNull);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.text('Se connecter'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

@@ -1,0 +1,3 @@
+# Fins de ligne LF sur tous les postes : les sources sont construites et exécutées
+# dans des conteneurs Linux, où un script ou un Dockerfile en CRLF échoue.
+* text=auto eol=lf
