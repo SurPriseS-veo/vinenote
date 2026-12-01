@@ -4,8 +4,16 @@ const productSelector = 'a[href*="/dp/"], a[href*="/gp/product/"], a[href*="asin
 function node(textContent = '', attributes = {}) {
   return { textContent, getAttribute: key => attributes[key] || null, querySelector: () => null, querySelectorAll: () => [] };
 }
+// Lien d'un produit. Avec « fullTitle », il imite la présentation réelle d'Amazon : le titre
+// entier dans un élément hors écran (« a-truncate-full »), suivi de sa copie affichée, parfois coupée.
+function productLink(data) {
+  if (!data.fullTitle) return node(data.title || 'Article', { href: `/dp/${data.asin}` });
+  const link = node(data.fullTitle + (data.cutTitle ?? data.fullTitle), { href: `/dp/${data.asin}` });
+  link.querySelector = selector => selector === '.a-truncate-full' ? node(data.fullTitle) : null;
+  return link;
+}
 function row(data) {
-  const link = data.asin ? node(data.title || 'Article', { href: `/dp/${data.asin}` }) : null;
+  const link = data.asin ? productLink(data) : null;
   const product = node(data.title); product.querySelector = selector => selector === productSelector ? link : null;
   const cells = [product, node(data.date), node(data.status), node(data.quality), node(data.price)];
   return {

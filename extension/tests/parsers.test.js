@@ -20,6 +20,20 @@ test('orders fixture produces a dated order and explicit terminal page', () => {
   assert.equal(result.items.length, 1); assert.equal(result.items[0].price, '29,99 €');
   assert.equal(result.nextUrl, null); assert.equal(result.complete, true);
 });
+test('the title is read once, in full, with the HTML entities Amazon leaves in it', () => {
+  const titles = rows => parse({ ...fixtures.orders, rows: rows.map((entry, index) => ({ asin: `B00000001${index}`, date: '24/09/2026', ...entry })) }).items.map(item => item.title);
+  assert.deepEqual(titles([
+    { title: 'Lampe de test' },                                                                  // présentation simple : le texte du lien
+    { fullTitle: 'Matelas 135 x 190 cm : 7 zones' },                                             // titre entier, puis sa copie affichée
+    { fullTitle: 'Coffret Visage &amp; Mains | Routine complète', cutTitle: 'Coffret Visage & Mains…' }, // copie coupée, entité laissée
+    { fullTitle: 'Balais d&#39;Essuie-Glace &quot;VSK30&quot; &#x2B; 600&nbsp;mm &lt;AV&gt;' },
+    { title: 'Housse 2 placesHousse 2 places' },                                                 // autre présentation qui répète le titre
+    { title: 'Café &amp;amp; thé &#0; &#xD800; &inconnu;' },                                     // une seule conversion, rien d'inventé
+  ]), ['Lampe de test', 'Matelas 135 x 190 cm : 7 zones', 'Coffret Visage & Mains | Routine complète',
+    'Balais d\'Essuie-Glace "VSK30" + 600 mm <AV>', 'Housse 2 places', 'Café &amp; thé &#0; &#xD800; &inconnu;']);
+  // Un titre que rien ne répète, ou trop court pour en juger, n'est pas raccourci.
+  assert.deepEqual(titles([{ title: 'Lot de 2 Lot de 3' }, { title: 'bonbon' }, { title: 'AA' }]), ['Lot de 2 Lot de 3', 'bonbon', 'AA']);
+});
 test('only positive approval evidence becomes approved', () => {
   assert.equal(parse(fixtures.approved).items[0].isApproved, true);
   assert.equal(parse(fixtures.pending).items[0].isApproved, false);

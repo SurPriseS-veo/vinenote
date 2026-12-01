@@ -20,6 +20,27 @@
     const date = new Date(Date.UTC(year, month, actualDay, 12));
     return year >= 2000 && year <= 2100 && date.getUTCFullYear() === year && date.getUTCMonth() === month && date.getUTCDate() === actualDay ? date.toISOString() : null;
   }
+  // Entités HTML restées telles quelles dans un texte (« &amp; », « &#39; ») → leur caractère.
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  function decodeEntities(text) {
+    return text.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi, (whole, decimal, hex, name) => {
+      if (name) return entities[name.toLowerCase()];
+      const code = decimal ? Number(decimal) : parseInt(hex, 16);
+      return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+    });
+  }
+  // Amazon écrit le titre deux fois dans son lien : en entier, hors écran (« a-truncate-full »),
+  // puis coupé pour l'affichage. Seul le titre entier est lu ; Amazon y laisse des entités HTML
+  // non interprétées, converties ici une seule fois.
+  function productTitle(link) {
+    const full = link.querySelector('.a-truncate-full');
+    let title = normalize((full || link).textContent);
+    // Autre présentation qui répéterait quand même le titre à l'identique : une fois suffit.
+    const half = title.length / 2;
+    // Jamais sur un titre court, où une répétition peut être voulue (« bonbon »).
+    if (!full && half >= 8 && Number.isInteger(half) && title.slice(0, half) === title.slice(half)) title = title.slice(0, half);
+    return normalize(decodeEntities(title));
+  }
   function safeUrl(value, base) {
     try { const url = new URL(value, base); return value && url.protocol === 'https:' ? url.href : ''; } catch { return ''; }
   }
@@ -67,7 +88,7 @@
       const asin = match[1].toUpperCase();
       const orderDate = cells.map(cell => parseDateToIso(cell.textContent, new URL(baseUrl).hostname)).find(Boolean);
       const image = row.querySelector('img');
-      const item = { asin, title: normalize(link.textContent) || 'Article Vine' };
+      const item = { asin, title: productTitle(link) || 'Article Vine' };
       const imageUrl = safeUrl(image?.getAttribute('src'), baseUrl);
       if (imageUrl) item.imageUrl = imageUrl;
       if (orderDate) item.orderDate = orderDate;
