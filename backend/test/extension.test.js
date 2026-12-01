@@ -26,6 +26,8 @@ function serviceWorker(configuration) {
     fetch: (url, options) => fetch(url, { ...options, headers: { ...options.headers, Origin: `chrome-extension://${extensionId}` } }),
     chrome: {
       storage: { local: area(data), sync: area({}) },
+      // L'utilisateur a accordé à l'extension l'accès à l'adresse de son serveur.
+      permissions: { contains: async () => true },
       runtime: { id: extensionId, getURL: path => `chrome-extension://${extensionId}/${path}`, onMessage: { addListener(listener) { onMessage = listener; } } },
       tabs: { query: async () => [{ id: 9, url: 'https://www.amazon.fr/vine/orders' }], create: async () => ({ id: 10 }), update: async () => ({}) },
     },

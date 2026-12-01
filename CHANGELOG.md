@@ -3,6 +3,7 @@
 ## À venir
 
 - **Photos** : deux photos ajoutées au même instant restent dans l'ordre de leur ajout, dans la liste comme dans l'export.
+- **Extension 2.0.1** : l'adresse du serveur et le jeton sont enregistrés même quand la demande d'autorisation du navigateur referme la fenêtre de l'extension, ce qui les faisait perdre. À sa réouverture, l'extension vérifie la connexion et nomme le foyer ; sans l'accord du navigateur, elle le dit au lieu d'annoncer un serveur injoignable.
 
 ## 2.0.0 — première version publique
 

@@ -7,7 +7,7 @@ Extension Chromium Manifest V3, Chrome ou Edge 120 et plus récents. Elle lit le
 1. Ouvrir `chrome://extensions`, activer le mode développeur, puis **Charger l'extension non empaquetée** et choisir ce dossier.
 2. Créer un jeton d'accès dans VineNote : **Paramètres → Extension et agents IA → Créer un jeton d'accès**, portée « Extension du navigateur ». Le jeton n'est affiché qu'une fois. (En ligne de commande : `node src/cli.js token create --name "Extension" --scope import` dans le dossier `backend`.)
 3. Dans le popup, ouvrir **Connexion au serveur**, saisir l'adresse de l'instance (`https://vinenote.exemple.fr`, ou `http://localhost:8080` pour un essai local) et coller le jeton.
-4. **Enregistrer et vérifier** : le navigateur demande l'autorisation d'accéder à cette adresse, puis l'extension interroge le serveur et affiche le nom du foyer joint.
+4. **Enregistrer et vérifier** : le navigateur demande l'autorisation d'accéder à cette adresse. Cette demande referme le popup : acceptez-la, puis rouvrez l'extension, qui interroge le serveur et affiche le nom du foyer joint.
 5. Lancer d'abord l'import des commandes, puis les avis. Un avis inconnu sans date de commande exige un import préalable des commandes.
 
 L'extension ne déclare aucun serveur à l'avance : l'accès à l'adresse saisie est demandé au moment de l'enregistrement, pour cette adresse seulement. Une adresse en HTTP hors du poste est acceptée pour un réseau local, avec un avertissement : le jeton y circule en clair.
@@ -32,7 +32,7 @@ Le jeton reste dans `chrome.storage.local`, réservé aux contextes de l'extensi
 
 ## Vérification locale
 
-`npm test` lance les tests Node sans dépendance ni réseau : adresse du serveur et jeton, messages des contextes refusés, protection du jeton, vérification de la connexion, pagination, reprise, erreurs serveur, extraction et signaux d'approbation.
+`npm test` lance les tests Node sans dépendance ni réseau : adresse du serveur et jeton, messages des contextes refusés, protection du jeton, enregistrement quand la demande d'autorisation referme le popup, vérification de la connexion, pagination, reprise, erreurs serveur, extraction et signaux d'approbation.
 
 Les fixtures DOM sont synthétiques. Elles vérifient les décisions du parseur, mais ne remplacent pas un essai de l'extension sur une session Amazon réelle, face à un serveur VineNote réel : cet essai reste à faire pour la version 2.
 

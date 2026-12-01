@@ -26,7 +26,13 @@ function identifySender(sender) {
 }
 async function config() {
   const { configuration = {} } = await chrome.storage.local.get(['configuration']);
-  try { return validateConfig(configuration); } catch (e) { fail(e.message); }
+  let cfg;
+  try { cfg = validateConfig(configuration); } catch (e) { fail(e.message); }
+  // Sans l'accord du navigateur pour cette adresse, aucune requête ne partirait vers le serveur.
+  if (!await chrome.permissions.contains({ origins: [`${cfg.serverUrl}/*`] })) {
+    fail('Le navigateur n’a pas encore autorisé l’accès à votre serveur. Ouvrez l’extension, cliquez sur « Enregistrer et vérifier », puis acceptez la demande.');
+  }
+  return cfg;
 }
 function publicScan(scanState) {
   if (!scanState) return null;
@@ -45,19 +51,22 @@ async function dispatch(request, sender) {
   }
   if (origin === 'popup') {
     if (request.action === 'get_configuration') {
-      const { configuration = {} } = await chrome.storage.local.get(['configuration']);
-      return { configuration };
+      const { configuration = {}, connectionChecked = false } = await chrome.storage.local.get(['configuration', 'connectionChecked']);
+      return { configuration, connectionChecked };
     }
+    // L'enregistrement précède l'accord du navigateur et la vérification : le popup, que la
+    // demande d'autorisation referme, n'est plus là pour les attendre.
     if (request.action === 'save_configuration') {
       let configuration;
       try { configuration = validateConfig(request.configuration); } catch (e) { fail(e.message); }
-      await chrome.storage.local.set({ configuration, scanState: { status: 'idle' } });
+      await chrome.storage.local.set({ configuration, connectionChecked: false, scanState: { status: 'idle' } });
       return {};
     }
     // Vérifie l'adresse et le jeton enregistrés, et nomme le foyer joint.
     if (request.action === 'check_connection') {
       const status = await api('status');
       if (typeof status?.household !== 'string') fail('Cette adresse ne répond pas comme un serveur VineNote.');
+      await chrome.storage.local.set({ connectionChecked: true });
       return { household: status.household.slice(0, 120) };
     }
     if (request.action === 'start_scan') return startScan(request);

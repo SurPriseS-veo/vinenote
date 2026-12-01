@@ -8,10 +8,11 @@ const token = 'vnt_' + 'a'.repeat(64);
 const { validateConfig, unencrypted } = require('../scripts/shared.js');
 const popup = { id: extensionId, url: `chrome-extension://${extensionId}/popup/popup.html` };
 const amazon = page => ({ id: extensionId, frameId: 0, tab: { id: 10 }, url: `https://www.amazon.fr/vine/orders?page=${page}` });
-function worker(respond, initial = {}) {
+// granted : le navigateur a-t-il accordé à l'extension l'accès à l'adresse du serveur ?
+function worker(respond, initial = {}, granted = true) {
   const data = { configuration: { serverUrl: 'https://vinenote.example.invalid', token, minDelay: 2, maxDelay: 3 }, ...initial };
   const sync = {};
-  const calls = [], restrictions = [];
+  const calls = [], restrictions = [], permissionChecks = [];
   let onMessage;
   const area = (values, name) => ({
     async get(keys) { return structuredClone(Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]]))); },
@@ -21,13 +22,14 @@ function worker(respond, initial = {}) {
   });
   const context = vm.createContext({ URL, AbortSignal, console, crypto, setTimeout: callback => { callback(); return 1; },
     chrome: { storage: { local: area(data, 'local'), sync: area(sync, 'sync') },
+      permissions: { contains: async request => { permissionChecks.push(structuredClone(request)); return granted; } },
       runtime: { id: extensionId, getURL: p => `chrome-extension://${extensionId}/${p}`, onMessage: { addListener(fn) { onMessage = fn; } } },
       tabs: { query: async () => [{ id: 9, url: 'https://www.amazon.fr/vine/orders' }], create: async () => ({ id: 10 }), update: async () => ({}) } },
     fetch: async (url, options) => { calls.push({ url, options }); const result = await respond(url, options, calls.length); return { ok: result.status < 300, status: result.status, json: async () => result.body }; }
   });
   context.importScripts = (...names) => { for (const name of names) vm.runInContext(fs.readFileSync(path.join(__dirname, '../scripts', name), 'utf8'), context); };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../scripts/background.js'), 'utf8'), context);
-  return { data, calls, sync, restrictions, send: (request, sender = popup) => new Promise(resolve => onMessage(request, sender, resolve)) };
+  return { data, calls, sync, restrictions, permissionChecks, send: (request, sender = popup) => new Promise(resolve => onMessage(request, sender, resolve)) };
 }
 const unchanged = count => ({ status: 200, body: { acceptedCount: count, insertedCount: 0, updatedCount: 0, unchangedCount: count } });
 const item = asin => ({ asin, title: 'Test', orderDate: '2026-09-24T12:00:00.000Z' });
@@ -210,4 +212,33 @@ test('connection check names the household, and explains a refusal without serve
   }
   const other = await worker(() => ({ status: 200, body: { ok: true } })).send({ action: 'check_connection' });
   assert.match(other.error, /ne répond pas comme un serveur VineNote/);
+});
+test('without the browser permission for the server address, nothing leaves and the message says what to do', async () => {
+  const w = worker(() => unchanged(1), {}, false);
+  assert.equal((await w.send({ action: 'get_context' })).configured, false);
+  for (const request of [{ action: 'check_connection' }, { action: 'start_scan', scanType: 'orders_quick' }]) {
+    const result = await w.send(request);
+    assert.equal(result.success, false, request.action);
+    assert.match(result.error, /n’a pas encore autorisé l’accès à votre serveur/);
+  }
+  assert.equal((await w.send({ action: 'sync_orders', items: [item('B000000001')] }, amazon(1))).success, false);
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.data.scanState, undefined, 'aucun scan n’est ouvert');
+  // L'accord est demandé au navigateur pour l'adresse enregistrée, port compris.
+  assert.deepEqual(w.permissionChecks.at(-1), { origins: ['https://vinenote.example.invalid/*'] });
+});
+test('saving comes before any check, and only a successful check is remembered', async () => {
+  const cfg = { serverUrl: 'http://192.168.1.20:8012', token, minDelay: 2, maxDelay: 3 };
+  const w = worker((url, options, call) => (call === 1 ? { status: 401, body: {} } : { status: 200, body: { household: 'Famille Martin' } }), { configuration: {}, connectionChecked: true });
+  assert.equal((await w.send({ action: 'save_configuration', configuration: cfg })).success, true);
+  assert.equal(w.calls.length, 0, 'l’enregistrement n’attend ni le navigateur ni le serveur');
+  assert.deepEqual([w.data.configuration, w.data.connectionChecked], [cfg, false]);
+  assert.deepEqual({ ...await w.send({ action: 'get_configuration' }) }, { success: true, configuration: cfg, connectionChecked: false });
+  assert.equal((await w.send({ action: 'check_connection' })).success, false); // jeton refusé
+  assert.equal(w.data.connectionChecked, false);
+  assert.equal((await w.send({ action: 'check_connection' })).household, 'Famille Martin');
+  assert.equal(w.data.connectionChecked, true);
+  assert.deepEqual(w.permissionChecks.at(-1), { origins: ['http://192.168.1.20:8012/*'] });
+  assert.equal((await w.send({ action: 'save_configuration', configuration: { ...cfg, token: 'mauvais' } })).success, false);
+  assert.deepEqual(w.data.configuration, cfg);
 });

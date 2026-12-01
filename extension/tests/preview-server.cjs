@@ -15,7 +15,7 @@ const server = http.createServer((request, response) => {
         scenario === 'running' ? { status: 'running', currentPage: 2, totalSynced: 10, totalChanged: 1 } : null;
       // ?permission=refusee et ?connexion=echec montrent les deux refus possibles à l'enregistrement.
       globalThis.chrome = { permissions: { request: async () => query.get('permission') !== 'refusee' }, runtime: { sendMessage: async request => {
-        if (request.action === 'get_configuration') return { success: true, configuration: config };
+        if (request.action === 'get_configuration') return { success: true, configuration: config, connectionChecked: scenario !== 'setup' && query.get('connexion') !== 'echec' };
         if (request.action === 'get_context') return { success: true, configured: Boolean(config.serverUrl && config.token), scanState: scan };
         if (request.action === 'save_configuration') { config = request.configuration; return { success: true }; }
         if (request.action === 'check_connection') return query.get('connexion') === 'echec'

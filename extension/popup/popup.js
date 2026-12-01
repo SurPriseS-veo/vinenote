@@ -28,8 +28,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     element('resumeScanBtn').style.display = state.status === 'completed' ? 'none' : 'inline-block';
     element('stopScanBtn').textContent = state.status === 'completed' ? 'Fermer' : 'Arrêter';
   }
-  function badge(cfg) {
-    element('foyerBadge').textContent = cfg.serverUrl && cfg.token ? 'Serveur configuré ✓' : 'Non configuré';
+  function badge(text) {
+    element('foyerBadge').textContent = text;
+  }
+  // Interroge le serveur avec ce qui est enregistré, et dit où en est la connexion.
+  async function verify() {
+    try {
+      const { household } = await send({ action: 'check_connection' });
+      badge('Serveur configuré ✓');
+      showMessage(`Connecté au foyer « ${household} ».`, 'success');
+      showConfig(false);
+    } catch (e) {
+      badge('Connexion à vérifier');
+      showMessage(`Enregistré, mais la vérification échoue. ${e.message}`);
+      showConfig(true);
+    }
   }
   // Signale une adresse en HTTP hors du poste : le jeton y circulerait en clair.
   function hint() {
@@ -45,18 +58,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   element('saveBtn').onclick = async () => {
     try {
       const cfg = VineShared.validateConfig(Object.fromEntries(fields.map(key => [key, element(key).value])));
-      // Demandé pendant le clic : le navigateur n'affiche sa fenêtre d'autorisation que sur une action de l'utilisateur.
-      if (!await chrome.permissions.request({ origins: [`${cfg.serverUrl}/*`] })) {
-        throw new Error('Autorisez l’accès à cette adresse : sans cela, l’extension ne peut pas y envoyer vos commandes.');
-      }
-      await send({ action: 'save_configuration', configuration: cfg });
+      // La demande d'autorisation du navigateur referme ce popup dès qu'elle s'affiche : ce qui
+      // la suit ne s'exécute alors jamais ici. L'enregistrement part donc avant elle, dans le
+      // même clic (le navigateur n'affiche sa demande que sur une action de l'utilisateur) ;
+      // à sa réouverture, le popup vérifie la connexion et dit où elle en est.
+      const saved = send({ action: 'save_configuration', configuration: cfg });
+      const granted = chrome.permissions.request({ origins: [`${cfg.serverUrl}/*`] });
+      granted.catch(() => { /* relevé par l'attente plus bas, si le popup est encore là */ });
+      await saved;
       element('serverUrl').value = cfg.serverUrl;
-      badge(cfg);
-      let household;
-      try { ({ household } = await send({ action: 'check_connection' })); }
-      catch (e) { showMessage(`Enregistré, mais la vérification échoue. ${e.message}`); return; }
-      showMessage(`Connecté au foyer « ${household} ».`, 'success');
-      showConfig(false);
+      await granted;
+      await verify();
     } catch (e) { showMessage(e.message); }
   };
   for (const [id, scanType] of Object.entries({ btnOrdersFull: 'orders_full', btnOrdersQuick: 'orders_quick', btnPendingReviewsScan: 'pending_reviews', btnCompletedReviewsScan: 'completed_reviews' })) {
@@ -75,11 +87,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { await send({ action: 'resume_scan' }); window.close(); } catch (e) { showMessage(e.message); }
   };
   try {
-    const { configuration: cfg } = await send({ action: 'get_configuration' });
+    const { configuration: cfg, connectionChecked } = await send({ action: 'get_configuration' });
     for (const key of fields) if (cfg[key] !== undefined) element(key).value = cfg[key];
-    badge(cfg);
+    const configured = Boolean(cfg.serverUrl && cfg.token);
+    badge(configured ? 'Serveur configuré ✓' : 'Non configuré');
     hint();
-    if (!cfg.serverUrl || !cfg.token) showConfig(true);
+    if (!configured) showConfig(true);
+    // Un enregistrement dont la vérification n'a pas pu s'afficher (popup refermé par la
+    // demande d'autorisation) : elle se fait à cette ouverture.
+    else if (!connectionChecked) await verify();
     await refresh();
     setInterval(() => refresh().catch(e => showMessage(e.message)), 1500);
   } catch (e) { showMessage(e.message); }

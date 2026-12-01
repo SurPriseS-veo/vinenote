@@ -118,7 +118,7 @@ L'extension lit vos pages Amazon Vine et envoie commandes et avis à votre insta
 2. Dans VineNote, ouvrez **Paramètres → Extension et agents IA → Créer un jeton d'accès** et choisissez la portée « Extension du navigateur ». Copiez le jeton : il n'est affiché qu'une fois.
 3. Dans le navigateur, ouvrez `chrome://extensions` (ou `edge://extensions`), activez le **mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** (« Load unpacked ») et choisissez le dossier `extension`.
 4. Cliquez sur l'icône de l'extension, ouvrez **Connexion au serveur**, saisissez l'adresse de l'instance (`http://localhost:8080` si elle tourne sur cet ordinateur) et collez le jeton.
-5. Cliquez sur **Enregistrer et vérifier** et acceptez l'accès que demande le navigateur : l'extension affiche le nom de votre foyer.
+5. Cliquez sur **Enregistrer et vérifier** et acceptez l'accès que demande le navigateur. Cette demande referme la fenêtre de l'extension : rouvrez-la, elle affiche le nom de votre foyer.
 6. Connecté à Amazon dans ce navigateur, lancez depuis l'extension l'import des commandes, puis celui des avis. Vos articles apparaissent dans VineNote.
 
 Le détail (reprise d'un import interrompu, limites connues) est dans [extension/README.md](extension/README.md).
