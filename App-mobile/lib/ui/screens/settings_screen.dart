@@ -22,6 +22,7 @@ class SettingsScreen extends StatefulWidget {
     required this.household,
     required this.onHouseholdUpdated,
     this.auth,
+    this.download = PlatformDownloader.triggerDownload,
   });
   final AppUser user;
   final Household? household;
@@ -29,6 +30,9 @@ class SettingsScreen extends StatefulWidget {
 
   /// Session à tenir à jour et à fermer ; celle de l'application par défaut.
   final AuthService? auth;
+
+  /// Confie un téléchargement (adresse, nom du fichier) au navigateur ou au système.
+  final Future<void> Function(String url, String filename) download;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -43,6 +47,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<AppUser>? _members;
   List<AccessToken>? _tokens;
   PhotoUsage? _usage;
+
+  /// Version de l'extension que le serveur propose ; `null` s'il n'en fournit pas.
+  String? _extensionVersion;
   String? _loadError;
   bool _busy = false;
 
@@ -58,16 +65,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _load() async {
     setState(() => _loadError = null);
     try {
-      final loaded = await Future.wait<Object>([
+      final loaded = await Future.wait<Object?>([
         AccountService.tokens(),
         AccountService.photoUsage(),
+        AccountService.extensionVersion(),
         if (_user.isAdmin) AccountService.users(),
       ]);
       if (!mounted) return;
       setState(() {
         _tokens = loaded[0] as List<AccessToken>;
         _usage = loaded[1] as PhotoUsage;
-        if (loaded.length > 2) _members = loaded[2] as List<AppUser>;
+        _extensionVersion = loaded[2] as String?;
+        if (loaded.length > 3) _members = loaded[3] as List<AppUser>;
       });
     } catch (error) {
       if (mounted) setState(() => _loadError = describeError(error));
@@ -211,6 +220,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  Future<void> _installExtension(String version) => showDialog<void>(
+    context: context,
+    builder: (_) => ExtensionInstallDialog(
+      version: version,
+      server: _auth.server,
+      onDownload: () async {
+        final uri = await AccountService.extensionUrl();
+        await widget.download(uri.toString(), 'vinenote-extension-$version.zip');
+      },
+    ),
+  );
+
   Future<void> _copyServer() async {
     await Clipboard.setData(ClipboardData(text: _auth.server));
     _message('Adresse du serveur copiée.');
@@ -229,7 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _export() => _run(() async {
     final uri = await AccountService.exportUrl();
-    await PlatformDownloader.triggerDownload(uri.toString(), 'vinenote-export.zip');
+    await widget.download(uri.toString(), 'vinenote-export.zip');
     _message('Téléchargement de l’archive lancé.');
   });
 
@@ -361,6 +382,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onPressed: _copyServer,
                     ),
                   ),
+                  if (_extensionVersion case final version?)
+                    ListTile(
+                      leading: const Icon(Icons.extension_outlined, color: _emerald),
+                      title: const Text('Installer l’extension du navigateur'),
+                      subtitle: Text('Version $version, pour Chrome ou Edge sur ordinateur'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _installExtension(version),
+                    ),
                   for (final token in tokens ?? const <AccessToken>[])
                     ListTile(
                       isThreeLine: true,

@@ -2,10 +2,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Accounts } from '../src/accounts.js';
 import { openDatabase } from '../src/db.js';
+import { ExtensionPackage } from '../src/extension.js';
 import { createApiServer } from '../src/http.js';
 import { Store } from '../src/store.js';
+
+// L'archive que l'instance propose est faite du vrai dossier de l'extension : tout ce que son
+// manifeste et son popup chargent doit s'y trouver, et rien de ce qui sert à la développer.
+test('the archive of the real extension holds every file it loads, and no development file', async () => {
+  const extension = new ExtensionPackage(fileURLToPath(new URL('../../extension', import.meta.url)));
+  const manifest = JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url), 'utf8'));
+  assert.equal(await extension.version(), manifest.version);
+  const names = [];
+  for await (const entry of extension.entries()) names.push(entry.name);
+  const loaded = [manifest.action.default_popup, manifest.background.service_worker,
+    ...manifest.content_scripts.flatMap(script => script.js), ...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon)];
+  const popup = readFileSync(new URL(`../../extension/${manifest.action.default_popup}`, import.meta.url), 'utf8');
+  for (const [, source] of popup.matchAll(/<script src="([^"]+)"/g)) loaded.push(posix.join(posix.dirname(manifest.action.default_popup), source));
+  // Le service worker charge ses scripts voisins par leur nom.
+  const worker = readFileSync(new URL(`../../extension/${manifest.background.service_worker}`, import.meta.url), 'utf8');
+  for (const [, source] of worker.matchAll(/importScripts\('([^']+)'\)/g)) loaded.push(posix.join(posix.dirname(manifest.background.service_worker), source));
+  assert.ok(loaded.length >= 10, 'le manifeste et le popup désignent bien des fichiers');
+  for (const file of new Set(loaded)) assert.ok(names.includes(file), `${file} manque dans l’archive`);
+  assert.deepEqual(names.filter(name => !/^(?:manifest\.json|(?:icons|popup|scripts)\/[A-Za-z0-9._-]+\.(?:js|html|png))$/.test(name)), []);
+});
 
 // Le vrai service worker de l'extension (extension/scripts), exécuté hors du navigateur,
 // parle au vrai serveur par HTTP : les deux côtés du contrat d'import sont testés ensemble.

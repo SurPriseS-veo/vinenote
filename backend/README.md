@@ -17,6 +17,7 @@ Node 24 est requis. `npm ci --omit=dev` installe le SDK MCP, puis `node src/serv
 | `RATE_LIMIT_PER_MINUTE` | `120` | Requêtes par minute, par adresse puis par jeton d'import (en mémoire : une seule réplique) |
 | `IMPORT_DAILY_ITEM_LIMIT` | `10000` | Articles acceptés par jour, tous imports confondus |
 | `WEB_DIR` | vide (`/app/web` dans l'image Docker) | Dossier de l'application web (`App-mobile/build/web`). Vide : seule l'API répond |
+| `EXTENSION_DIR` | vide (`/app/extension` dans l'image Docker) | Dossier de l'extension du navigateur (`extension`), que les paramètres proposent en téléchargement dans la version de l'instance. Vide : elle n'est pas proposée |
 
 `/healthz` fournit uniquement l'état du processus ; l'image Docker s'en sert pour déclarer l'instance en bonne santé. Le serveur n'écrit que dans `DATA_DIR` : le conteneur peut tourner en lecture seule, sous un compte sans privilège. Le proxy placé devant l'API doit fournir HTTPS et ne pas journaliser les en-têtes `Authorization` et `Cookie`, ni les adresses `/v1/downloads/…` (le lien est à lui seul l'autorisation).
 
@@ -122,7 +123,9 @@ Corps et réponses en JSON. Session requise sauf mention contraire ; « admin »
 | GET `/v1/photos/cleanup?days=` | Admin. Aperçu : `{days, photos, bytes, items}` |
 | POST `/v1/photos/cleanup` | Admin. `{days}` → mêmes compteurs après suppression, et `leftover` (fichiers que le disque a refusé de supprimer) |
 | GET `/v1/export` | Archive ZIP du foyer |
-| POST `/v1/photos/{id}/download`, POST `/v1/export/download` | `{path, expiresInSeconds}` : lien de téléchargement temporaire (voir ci-dessous) |
+| GET `/v1/extension` | `{version}` de l'extension du navigateur que l'instance fournit ; 404 si elle n'en fournit pas |
+| GET `/v1/extension/archive` | Archive ZIP de cette extension : son manifeste et les fichiers que le navigateur charge, à la racine |
+| POST `/v1/photos/{id}/download`, POST `/v1/export/download`, POST `/v1/extension/download` | `{path, expiresInSeconds}` : lien de téléchargement temporaire (voir ci-dessous) |
 | GET `/v1/downloads/{ticket}` | Public. Le fichier désigné par le lien ; 410 une fois expiré |
 
 **Suivre les changements.** L'application relit `/v1/items/counts` toutes les vingt secondes tant qu'elle est affichée. Quand `updatedAt` a changé (import de l'extension, autre appareil, agent), elle demande `/v1/items?updatedSince=<ancien updatedAt>` : les articles écrits à cette date ou après, sans autre filtre. La borne est incluse, pour qu'une écriture tombée dans la même milliseconde que le repère ne soit jamais perdue. Format exact attendu : `2026-11-30T14:05:09.123Z`.

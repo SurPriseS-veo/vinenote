@@ -27,6 +27,9 @@ class _Instance {
   final auth = AuthService(store: MemoryStore(server: FakeApi.origin), web: false);
   Household? renamed;
 
+  /// Téléchargements confiés au navigateur ou au système : « fichier <- adresse ».
+  final downloads = <String>[];
+
   _Instance() {
     api.on('GET /v1/tokens', (_) => {'tokens': tokens});
     api.on('GET /v1/photos/usage', (_) => {'photos': 3, 'bytes': 3 * 1024 * 1024});
@@ -47,6 +50,7 @@ class _Instance {
           household: const Household(name: 'Foyer test'),
           onHouseholdUpdated: (household) => renamed = household,
           auth: auth,
+          download: (url, filename) async => downloads.add('$filename <- $url'),
         ),
       ),
     );
@@ -173,6 +177,91 @@ void main() {
     expect(find.text(_newToken), findsNothing, reason: 'le jeton ne reste nulle part à l’écran');
     expect(instance.api.count('GET /v1/tokens'), 2);
     expect(find.text('Agent du portable'), findsOneWidget);
+  });
+
+  testWidgets('Le serveur propose son extension : téléchargement, étapes et adresse à copier', (tester) async {
+    String? copied;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final ticket = '/v1/downloads/${'c' * 64}';
+    final instance = _Instance();
+    instance.api.on('GET /v1/extension', (_) => {'version': '2.1.0'});
+    instance.api.on('POST /v1/extension/download', (_) => {'path': ticket, 'expiresInSeconds': 120});
+    await instance.show(tester, memberJson);
+
+    expect(find.text('Version 2.1.0, pour Chrome ou Edge sur ordinateur'), findsOneWidget);
+    await tester.tap(find.text('Installer l’extension du navigateur'));
+    await tester.pumpAndSettle();
+    expect(find.text('Installer l’extension'), findsOneWidget);
+    expect(find.textContaining('chrome://extensions'), findsOneWidget);
+    expect(find.textContaining('Charger l’extension non empaquetée'), findsOneWidget);
+    expect(find.textContaining('portée « Extension du navigateur »'), findsOneWidget);
+    expect(instance.downloads, isEmpty, reason: 'rien ne se télécharge avant le clic');
+
+    await tester.tap(find.text('Télécharger l’extension 2.1.0'));
+    await tester.pumpAndSettle();
+    expect(instance.downloads, ['vinenote-extension-2.1.0.zip <- ${FakeApi.origin}$ticket']);
+    expect(find.text('Téléchargement lancé'), findsOneWidget);
+
+    await tester.tap(find.text('Copier l’adresse du serveur'));
+    await tester.pump();
+    expect(copied, FakeApi.origin);
+    expect(find.text('Adresse copiée'), findsOneWidget);
+
+    await tester.tap(find.text('Fermer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Installer l’extension'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Un serveur qui ne fournit pas l’extension ne la propose pas, sans rien casser', (tester) async {
+    final instance = _Instance();
+    instance.api.fail('GET /v1/extension', 404, 'Cette instance ne fournit pas l’extension.');
+    await instance.show(tester, adminJson);
+
+    expect(instance.api.count('GET /v1/extension'), 1);
+    expect(find.text('Installer l’extension du navigateur'), findsNothing);
+    expect(find.text('Réessayer'), findsNothing, reason: 'ce n’est pas une panne');
+    expect(find.text('Créer un jeton d’accès'), findsOneWidget);
+    expect(find.text('Extension du bureau'), findsOneWidget);
+    expect(find.text('Ajouter un membre'), findsOneWidget, reason: 'les membres sont lus quand même');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Un téléchargement d’extension refusé est dit sur place, et la boîte tient sur un petit téléphone', (tester) async {
+    final instance = _Instance();
+    instance.api.on('GET /v1/extension', (_) => {'version': '2.1.0'});
+    instance.api.fail('POST /v1/extension/download', 429, 'Trop de téléchargements demandés. Réessayez dans deux minutes.');
+    await instance.show(tester, memberJson, size: const Size(360, 640));
+
+    final tile = find.text('Installer l’extension du navigateur');
+    await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Télécharger l’extension 2.1.0'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Trop de téléchargements demandés. Réessayez dans deux minutes.'), findsOneWidget);
+    expect(find.text('Téléchargement lancé'), findsNothing);
+    expect(instance.downloads, isEmpty);
+    expect(find.text('Installer l’extension'), findsOneWidget, reason: 'la boîte reste ouverte');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Une panne en lisant l’extension proposée se dit comme les autres', (tester) async {
+    final instance = _Instance();
+    instance.api.fail('GET /v1/extension', 500, 'Erreur du serveur.');
+    await instance.show(tester, memberJson);
+
+    expect(find.text('Erreur du serveur.'), findsOneWidget);
+    expect(find.text('Réessayer'), findsOneWidget);
+    expect(find.text('Installer l’extension du navigateur'), findsNothing);
   });
 
   testWidgets('Révoquer un jeton demande une confirmation', (tester) async {

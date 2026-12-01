@@ -1,6 +1,7 @@
 import { Accounts } from './accounts.js';
 import { databaseFile, photosDirectory, positiveInteger } from './config.js';
 import { openDatabase } from './db.js';
+import { ExtensionPackage } from './extension.js';
 import { createApiServer } from './http.js';
 import { createMcp } from './mcp.js';
 import { Photos } from './photos.js';
@@ -22,7 +23,10 @@ const mcp = createMcp({ store, photos });
 const trustProxy = env.TRUST_PROXY === 'true';
 // Dossier de l'application web (flutter build web). L'image Docker le fournit ; vide, seule l'API répond.
 const webDir = env.WEB_DIR || null;
-const server = createApiServer({ store, accounts, photos, mcp }, {
+// Dossier de l'extension du navigateur, que les paramètres proposent en téléchargement.
+// L'image Docker le fournit ; vide, l'instance ne propose pas l'extension.
+const extension = new ExtensionPackage(env.EXTENSION_DIR || null);
+const server = createApiServer({ store, accounts, photos, mcp, extension }, {
   allowedOrigins, trustProxy, webDir, rateLimit: positiveInteger(env, 'RATE_LIMIT_PER_MINUTE', 120, 1000),
 });
 setInterval(() => accounts.purgeExpiredSessions(), 6 * 60 * 60 * 1000).unref();

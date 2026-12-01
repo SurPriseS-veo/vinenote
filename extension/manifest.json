@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VineNote — Synchronisation Amazon Vine",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "description": "Synchronisez vos commandes et avis Amazon Vine avec votre serveur VineNote.",
   "permissions": [
     "storage",

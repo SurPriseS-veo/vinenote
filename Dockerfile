@@ -50,11 +50,17 @@ COPY backend/package.json backend/package-lock.json ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY backend/src ./src
 COPY --from=web /app/build/web ./web
+# L'extension du navigateur, que les paramètres proposent en téléchargement : ce que le
+# navigateur charge, rien de plus.
+COPY extension/manifest.json ./extension/manifest.json
+COPY extension/icons ./extension/icons
+COPY extension/popup ./extension/popup
+COPY extension/scripts ./extension/scripts
 # Seul /data appartient au compte du serveur.
 COPY --from=deps --chown=node:node /data /data
 USER node
 # La base SQLite et les photos vivent dans /data : y monter un volume pour les conserver.
-ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/app/web
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/app/web EXTENSION_DIR=/app/extension
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

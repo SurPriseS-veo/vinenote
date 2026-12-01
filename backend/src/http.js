@@ -64,12 +64,12 @@ function cookieValue(header, name) {
  * `public`, `import` (jeton de l'extension), `agent` (jeton d'un agent MCP), `member` ou
  * `admin` (session de l'application).
  */
-export function createApiServer({ store, accounts, photos, mcp }, { allowedOrigins = [], rateLimit = 120, logger = console, trustProxy = false, webDir = null } = {}) {
+export function createApiServer({ store, accounts, photos, mcp, extension }, { allowedOrigins = [], rateLimit = 120, logger = console, trustProxy = false, webDir = null } = {}) {
   if (allowedOrigins.includes('*')) throw new Error('Origines CORS explicites requises.');
   const limiter = new RateLimiter(rateLimit);
   // Application web servie depuis la même origine que l'API ; sans dossier, le serveur n'offre que l'API.
   const serveStatic = webDir ? createStaticHandler(webDir) : null;
-  const routes = buildRoutes({ store, accounts, photos, mcp });
+  const routes = buildRoutes({ store, accounts, photos, mcp, extension });
   const server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Accounts } from '../src/accounts.js';
 import { openDatabase } from '../src/db.js';
+import { ExtensionPackage } from '../src/extension.js';
 import { createApiServer } from '../src/http.js';
 import { Photos } from '../src/photos.js';
 import { Store } from '../src/store.js';
@@ -12,13 +13,13 @@ import { jpeg, readZip } from './support.js';
 
 // Vrai serveur HTTP, vraie base en mémoire, vrais fichiers dans un dossier temporaire ;
 // seule la dérivation des mots de passe est allégée.
-async function start(t, options = {}) {
+async function start(t, options = {}, services = {}) {
   const root = mkdtempSync(join(tmpdir(), 'vinenote-api-'));
   const db = openDatabase(':memory:');
   const store = new Store(db);
   const accounts = new Accounts(db, { scrypt: { N: 1024, r: 8, p: 1 } });
   const photos = new Photos(db, join(root, 'photos'));
-  const server = createApiServer({ store, accounts, photos }, { logger: { error() {} }, ...options });
+  const server = createApiServer({ store, accounts, photos, ...services }, { logger: { error() {} }, ...options });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
@@ -51,8 +52,8 @@ const alice = { username: 'alice', displayName: 'Alice', password: 'correct hors
 const bob = { username: 'bob', displayName: 'Bob', password: 'mot de passe de bob' };
 const order = (asin, extra = {}) => ({ asin, title: `Article ${asin}`, orderDate: '2026-10-20T08:00:00Z', price: '19,00 €', ...extra });
 /** Instance déjà créée : Alice administratrice et connectée. */
-async function ready(t, options) {
-  const instance = await start(t, options);
+async function ready(t, options, services) {
+  const instance = await start(t, options, services);
   const admin = instance.browser();
   assert.equal((await admin('POST', '/v1/setup', alice)).status, 200);
   return { ...instance, admin };
@@ -365,6 +366,72 @@ test('temporary download links let an installed app hand a photo or the export t
   const member = browser();
   await member('POST', '/v1/auth/login', { username: 'bob', password: bob.password });
   assert.equal((await member('POST', `/v1/photos/${id}/download`)).status, 200);
+});
+
+// Dossier d'extension jetable : ce que le navigateur charge, et ce qui traîne dans un dossier de développement.
+function extensionFolder(t, manifest = { manifest_version: 3, name: 'VineNote', version: '2.1.0' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'vinenote-extension-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (name, content) => { mkdirSync(dirname(join(dir, name)), { recursive: true }); writeFileSync(join(dir, name), content); };
+  const shipped = {
+    'manifest.json': typeof manifest === 'string' ? manifest : JSON.stringify(manifest),
+    'icons/icon16.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+    'popup/popup.html': '<!doctype html><title>VineNote</title>',
+    'popup/popup.js': '// popup',
+    'scripts/background.js': '// service worker',
+    'scripts/shared.js': '// partagé',
+  };
+  for (const [name, content] of Object.entries(shipped)) write(name, content);
+  // Dont un dossier qui porte un nom de fichier : il ne doit ni sortir ni faire échouer l'archive.
+  for (const name of ['tests/popup.test.js', 'package.json', 'README.md', 'node_modules/x/index.js', 'scripts/.env', 'scripts/notes.txt', 'scripts/sub/deep.js', 'scripts/vendor.js/inner.js', 'popup/popup.js.map']) write(name, 'ne doit pas sortir');
+  return { dir, shipped };
+}
+
+test('the instance hands out the extension it ships, and only what the browser loads', async t => {
+  const { dir, shipped } = extensionFolder(t);
+  const { admin, browser, origin } = await ready(t, {}, { extension: new ExtensionPackage(dir) });
+  // Réservé aux membres : ni la version ni l'archive sans session.
+  for (const [method, path] of [['GET', '/v1/extension'], ['GET', '/v1/extension/archive'], ['POST', '/v1/extension/download']]) {
+    assert.equal((await browser()(method, path)).status, 401, path);
+  }
+  assert.deepEqual((await admin('GET', '/v1/extension')).body, { version: '2.1.0' });
+
+  const direct = await admin('GET', '/v1/extension/archive');
+  assert.deepEqual([direct.status, direct.headers.get('content-type'), direct.headers.get('content-disposition')],
+    [200, 'application/zip', 'attachment; filename="vinenote-extension-2.1.0.zip"']);
+  const files = readZip(direct.body);
+  // À la racine de l'archive : le dossier décompressé est celui que le navigateur charge.
+  assert.deepEqual([...files.keys()], ['manifest.json', 'icons/icon16.png', 'popup/popup.html', 'popup/popup.js', 'scripts/background.js', 'scripts/shared.js']);
+  for (const [name, content] of Object.entries(shipped)) assert.deepEqual(files.get(name), Buffer.from(content), name);
+
+  // Application installée : un lien temporaire, qui se suffit et peut resservir.
+  const link = (await admin('POST', '/v1/extension/download')).body;
+  assert.match(link.path, /^\/v1\/downloads\/[a-f0-9]{64}$/);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const fetched = await fetch(origin + link.path);
+    assert.deepEqual([fetched.status, fetched.headers.get('content-disposition')], [200, 'attachment; filename="vinenote-extension-2.1.0.zip"']);
+    assert.deepEqual([...readZip(Buffer.from(await fetched.arrayBuffer())).keys()], [...files.keys()]);
+  }
+});
+
+test('an instance without the extension says so instead of serving an empty archive', async t => {
+  const absent = join(tmpdir(), `vinenote-extension-absente-${process.pid}`);
+  const unreadable = extensionFolder(t, '{ pas du JSON').dir;
+  const unversioned = extensionFolder(t, { manifest_version: 3, name: 'VineNote', version: 'dernière' }).dir;
+  for (const extension of [undefined, new ExtensionPackage(null), new ExtensionPackage(absent), new ExtensionPackage(unreadable), new ExtensionPackage(unversioned)]) {
+    const { admin } = await ready(t, {}, { extension });
+    for (const [method, path] of [['GET', '/v1/extension'], ['GET', '/v1/extension/archive'], ['POST', '/v1/extension/download']]) {
+      const result = await admin(method, path);
+      assert.deepEqual([result.status, result.body.error], [404, 'Cette instance ne fournit pas l’extension.'], path);
+    }
+  }
+  // Manifeste lisible mais dossier incomplet : une erreur, jamais une archive tronquée.
+  const incomplete = extensionFolder(t).dir;
+  rmSync(join(incomplete, 'scripts'), { recursive: true });
+  const { admin } = await ready(t, {}, { extension: new ExtensionPackage(incomplete) });
+  const broken = await admin('GET', '/v1/extension/archive');
+  assert.equal(broken.status, 500);
+  assert.notEqual(broken.headers.get('content-type'), 'application/zip');
 });
 
 test('password guessing is slowed down, per address and per account', async t => {

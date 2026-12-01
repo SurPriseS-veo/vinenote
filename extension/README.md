@@ -4,7 +4,7 @@ Extension Chromium Manifest V3, Chrome ou Edge 120 et plus récents. Elle lit le
 
 ## Installation et connexion
 
-1. Ouvrir `chrome://extensions`, activer le mode développeur, puis **Charger l'extension non empaquetée** et choisir ce dossier.
+1. Télécharger l'extension depuis VineNote, qui la fournit dans sa propre version : **Paramètres → Extension et agents IA → Installer l'extension du navigateur**, puis décompresser l'archive. Depuis une copie du dépôt, ce dossier convient tel quel. Ouvrir `chrome://extensions`, activer le mode développeur, puis **Charger l'extension non empaquetée** et choisir le dossier.
 2. Créer un jeton d'accès dans VineNote : **Paramètres → Extension et agents IA → Créer un jeton d'accès**, portée « Extension du navigateur ». Le jeton n'est affiché qu'une fois. (En ligne de commande : `node src/cli.js token create --name "Extension" --scope import` dans le dossier `backend`.)
 3. Dans le popup, ouvrir **Connexion au serveur**, saisir l'adresse de l'instance (`https://vinenote.exemple.fr`, ou `http://localhost:8080` pour un essai local) et coller le jeton.
 4. **Enregistrer et vérifier** : le navigateur demande l'autorisation d'accéder à cette adresse. Cette demande referme le popup : acceptez-la, puis rouvrez l'extension, qui interroge le serveur et affiche le nom du foyer joint.

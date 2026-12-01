@@ -114,9 +114,9 @@ Les autres membres du foyer se créent ensuite dans **Paramètres → Foyer → 
 
 L'extension lit vos pages Amazon Vine et envoie commandes et avis à votre instance. Elle s'installe dans Chrome ou Edge, sur l'ordinateur où vous consultez Amazon.
 
-1. Téléchargez [le code de VineNote](https://github.com/SurPriseS-veo/vinenote/archive/refs/heads/main.zip) et décompressez l'archive : l'extension est son dossier `extension`.
-2. Dans VineNote, ouvrez **Paramètres → Extension et agents IA → Créer un jeton d'accès** et choisissez la portée « Extension du navigateur ». Copiez le jeton : il n'est affiché qu'une fois.
-3. Dans le navigateur, ouvrez `chrome://extensions` (ou `edge://extensions`), activez le **mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** (« Load unpacked ») et choisissez le dossier `extension`.
+1. Dans VineNote, ouvrez **Paramètres → Extension et agents IA → Installer l'extension du navigateur**, téléchargez l'archive et décompressez-la. Votre instance fournit l'extension dans sa propre version.
+2. Au même endroit, cliquez sur **Créer un jeton d'accès** et choisissez la portée « Extension du navigateur ». Copiez le jeton : il n'est affiché qu'une fois.
+3. Dans le navigateur, ouvrez `chrome://extensions` (ou `edge://extensions`), activez le **mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** (« Load unpacked ») et choisissez le dossier décompressé.
 4. Cliquez sur l'icône de l'extension, ouvrez **Connexion au serveur**, saisissez l'adresse de l'instance (`http://localhost:8080` si elle tourne sur cet ordinateur) et collez le jeton.
 5. Cliquez sur **Enregistrer et vérifier** et acceptez l'accès que demande le navigateur. Cette demande referme la fenêtre de l'extension : rouvrez-la, elle affiche le nom de votre foyer.
 6. Connecté à Amazon dans ce navigateur, lancez depuis l'extension l'import des commandes, puis celui des avis. Vos articles apparaissent dans VineNote.
@@ -138,7 +138,7 @@ Les commandes se lancent depuis le dossier `vinenote`.
 
 | Besoin | Comment |
 | --- | --- |
-| Mettre à jour | `docker compose pull`, puis `docker compose up -d` : les données restent dans le volume |
+| Mettre à jour | `docker compose pull`, puis `docker compose up -d` : les données restent dans le volume. Téléchargez ensuite l'extension de nouveau depuis les paramètres, et rechargez-la dans le navigateur |
 | Arrêter, relancer | `docker compose stop`, puis `docker compose start` |
 | Lire le journal | `docker compose logs -f vinenote` |
 | Changer un réglage | Créer ou modifier le fichier `.env` à côté de `docker-compose.yml` (adresse et port d'écoute, proxy, limites : voir [.env.example](.env.example)), puis `docker compose up -d` |

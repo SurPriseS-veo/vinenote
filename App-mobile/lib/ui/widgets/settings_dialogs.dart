@@ -511,3 +511,141 @@ class _PhotoCleanupDialogState extends State<PhotoCleanupDialog> with FormDialog
     );
   }
 }
+
+/// Installer l'extension du navigateur : l'archive que l'instance fournit dans sa
+/// propre version, puis les étapes à suivre dans Chrome ou Edge.
+class ExtensionInstallDialog extends StatefulWidget {
+  final String version;
+
+  /// Adresse du serveur, à saisir dans l'extension.
+  final String server;
+
+  /// Lance le téléchargement de l'archive.
+  final Future<void> Function() onDownload;
+
+  const ExtensionInstallDialog({super.key, required this.version, required this.server, required this.onDownload});
+
+  @override
+  State<ExtensionInstallDialog> createState() => _ExtensionInstallDialogState();
+}
+
+class _ExtensionInstallDialogState extends State<ExtensionInstallDialog> {
+  bool _downloading = false;
+  bool _downloaded = false;
+  bool _copied = false;
+  String? _error;
+
+  Future<void> _download() async {
+    if (_downloading) return;
+    setState(() {
+      _downloading = true;
+      _error = null;
+    });
+    try {
+      await widget.onDownload();
+      if (mounted) setState(() => _downloaded = true);
+    } catch (failure) {
+      if (mounted) setState(() => _error = describeError(failure));
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.server));
+    if (mounted) setState(() => _copied = true);
+  }
+
+  Widget _step(int number, String text, {Widget? child}) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 12,
+          backgroundColor: const Color(0xFF1E293B),
+          child: Text('$number', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(text, style: const TextStyle(height: 1.4)),
+              if (child != null) ...[const SizedBox(height: 10), child],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Installer l’extension'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'L’extension lit vos pages Amazon Vine et envoie commandes et avis à ce serveur. '
+              'Elle s’installe dans Chrome ou Edge, sur un ordinateur.',
+              style: _hintStyle,
+            ),
+            const SizedBox(height: 18),
+            _step(
+              1,
+              'Téléchargez l’archive, puis décompressez-la.',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _downloading ? null : _download,
+                    icon: Icon(_downloaded ? Icons.check_rounded : Icons.download_rounded, size: 18),
+                    label: Text(_downloaded ? 'Téléchargement lancé' : 'Télécharger l’extension ${widget.version}'),
+                  ),
+                  if (_error case final message?) ...[const SizedBox(height: 10), ErrorBanner(message)],
+                ],
+              ),
+            ),
+            _step(
+              2,
+              'Dans Chrome ou Edge, ouvrez la page des extensions (chrome://extensions ou '
+              'edge://extensions) et activez le mode développeur.',
+            ),
+            _step(3, 'Cliquez sur « Charger l’extension non empaquetée » et choisissez le dossier décompressé.'),
+            _step(
+              4,
+              'Dans l’extension, ouvrez « Connexion au serveur » : saisissez l’adresse de ce serveur '
+              'et un jeton d’accès de portée « Extension du navigateur ».',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SelectableText(widget.server, style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _copy,
+                    icon: Icon(_copied ? Icons.check_rounded : Icons.copy_rounded, size: 18),
+                    label: Text(_copied ? 'Adresse copiée' : 'Copier l’adresse du serveur'),
+                  ),
+                ],
+              ),
+            ),
+            const Text(
+              'Après une mise à jour de ce serveur, téléchargez l’extension de nouveau, remplacez le '
+              'dossier, puis rechargez-la dans la page des extensions.',
+              style: _hintStyle,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fermer')),
+      ],
+    );
+  }
+}

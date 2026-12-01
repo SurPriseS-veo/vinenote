@@ -126,6 +126,21 @@ async function install() {
   assert.deepEqual([...archive.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
   done('export ZIP du foyer');
 
+  // --- Extension du navigateur : l'instance la propose, dans la version qu'elle embarque ---
+  const offered = await call('GET', '/v1/extension', { token: session });
+  assert.match(offered.version, /^\d+\.\d+\.\d+$/);
+  const packaged = Buffer.from((await file('/v1/extension/archive', { token: session, type: /^application\/zip/ })).bytes);
+  assert.deepEqual([...packaged.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
+  // Archive sans compression : les noms des fichiers et le manifeste s'y lisent tels quels.
+  for (const name of ['manifest.json', 'popup/popup.html', 'popup/popup.js', 'scripts/background.js', 'scripts/content.js', 'icons/icon48.png']) {
+    assert.ok(packaged.includes(name), `l’archive de l’extension ne contient pas ${name}`);
+  }
+  assert.ok(packaged.includes(`"version": "${offered.version}"`), 'le manifeste de l’archive ne porte pas la version annoncée');
+  const anonymous = await fetch(`${base}/v1/extension/archive`);
+  assert.equal(anonymous.status, 401, 'l’extension ne doit pas être servie sans session');
+  await anonymous.arrayBuffer();
+  done(`extension ${offered.version} proposée en téléchargement aux membres`);
+
   // --- Agents IA : le serveur MCP répond avec un jeton de lecture ---
   const agent = (await call('POST', '/v1/tokens', { token: session, body: { name: 'Agent (essai)', scope: 'read' } })).token.token;
   const handshake = await fetch(`${base}/mcp`, {

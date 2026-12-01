@@ -1,10 +1,11 @@
 # Journal des changements
 
-## À venir
+## 2.1.0
 
+- **Extension fournie par l'instance** : Paramètres → Extension et agents IA → Installer l'extension du navigateur. L'instance propose l'extension dans sa propre version, avec les étapes d'installation ; il n'est plus nécessaire de récupérer le code du projet.
 - **Photos** : deux photos ajoutées au même instant restent dans l'ordre de leur ajout, dans la liste comme dans l'export.
-- **Extension 2.0.2, connexion** : l'adresse du serveur et le jeton sont enregistrés même quand la demande d'autorisation du navigateur referme la fenêtre de l'extension, ce qui les faisait perdre. À sa réouverture, l'extension vérifie la connexion et nomme le foyer ; sans l'accord du navigateur, elle le dit au lieu d'annoncer un serveur injoignable.
-- **Extension 2.0.2, titres** : le titre d'un article n'est plus importé en double, et les codes qu'Amazon y laisse (`&amp;`, `&#39;`) sont convertis. Relancer « Réimporter tout l'historique » corrige les articles déjà importés.
+- **Extension, connexion** : l'adresse du serveur et le jeton sont enregistrés même quand la demande d'autorisation du navigateur referme la fenêtre de l'extension, ce qui les faisait perdre. À sa réouverture, l'extension vérifie la connexion et nomme le foyer ; sans l'accord du navigateur, elle le dit au lieu d'annoncer un serveur injoignable.
+- **Extension, titres** : le titre d'un article n'est plus importé en double, et les codes qu'Amazon y laisse (`&amp;`, `&#39;`) sont convertis. Relancer « Réimporter tout l'historique » corrige les articles déjà importés.
 
 ## 2.0.0 — première version publique
 

@@ -28,7 +28,7 @@ const only = (url, name) => {
  * elle-même ses paramètres d'URL. `handle` renvoie l'objet de la réponse, sauf `raw` :
  * elle écrit alors elle-même dans `response`.
  */
-export function buildRoutes({ store, accounts, photos, mcp }) {
+export function buildRoutes({ store, accounts, photos, mcp, extension }) {
   // Une archive à la fois : l'export lit toutes les photos du disque.
   let exporting = false;
   // Mots de passe : dix essais par quart d'heure, par adresse et par compte visé.
@@ -80,6 +80,23 @@ export function buildRoutes({ store, accounts, photos, mcp }) {
       response.writeHead(200);
       await writeZip(response, exportEntries({ store, photos, exportedBy }));
     } finally { exporting = false; }
+  }
+
+  // Extension du navigateur embarquée par l'instance, dans sa propre version.
+  async function extensionVersion() {
+    const version = await extension?.version();
+    if (!version) throw new ApiError(404, 'Cette instance ne fournit pas l’extension.');
+    return version;
+  }
+  async function sendExtension(response) {
+    const version = await extensionVersion();
+    // Lue en entier avant le premier octet envoyé : un fichier illisible donne une erreur, pas une archive tronquée.
+    const entries = [];
+    for await (const entry of extension.entries()) entries.push(entry);
+    response.setHeader('Content-Type', 'application/zip');
+    response.setHeader('Content-Disposition', `attachment; filename="vinenote-extension-${version}.zip"`);
+    response.writeHead(200);
+    await writeZip(response, entries);
   }
 
   // Liens temporaires, gardés en mémoire : ils disparaissent au redémarrage du serveur.
@@ -205,6 +222,10 @@ export function buildRoutes({ store, accounts, photos, mcp }) {
     // --- Export : tout le foyer dans une archive ZIP écrite au fil de l'eau ---
     { method: 'GET', path: /^\/v1\/export$/, access: 'member', raw: true, handle: ({ user, response }) => sendExport(user.username, response) },
 
+    // --- Extension du navigateur : l'instance la propose à ses membres, prête à charger ---
+    { method: 'GET', path: /^\/v1\/extension$/, access: 'member', handle: async () => ({ version: await extensionVersion() }) },
+    { method: 'GET', path: /^\/v1\/extension\/archive$/, access: 'member', raw: true, handle: ({ response }) => sendExtension(response) },
+
     // --- Liens de téléchargement temporaires, pour l'application installée ---
     // Le navigateur ou le gestionnaire de téléchargements du téléphone ne porte pas la session :
     // l'application demande un lien valable deux minutes, qui est à lui seul l'autorisation.
@@ -213,12 +234,17 @@ export function buildRoutes({ store, accounts, photos, mcp }) {
       return issue(user, { photoId: id });
     } },
     { method: 'POST', path: /^\/v1\/export\/download$/, access: 'member', handle: ({ user }) => issue(user, { exportedBy: user.username }) },
+    { method: 'POST', path: /^\/v1\/extension\/download$/, access: 'member', handle: async ({ user }) => {
+      await extensionVersion();
+      return issue(user, { extension: true });
+    } },
     { method: 'GET', path: /^\/v1\/downloads\/([a-f0-9]{64})$/, access: 'public', raw: true, handle: ({ params: [ticket], response }) => {
       const target = tickets.get(ticket);
       if (!target || target.expires <= Date.now()) throw new ApiError(410, 'Lien expiré. Relancez le téléchargement.');
       response.setHeader('Referrer-Policy', 'no-referrer');
       if (target.photoId) return sendPhoto(target.photoId, true, response);
-      tickets.delete(ticket); // une archive par lien
+      if (target.extension) return sendExtension(response);
+      tickets.delete(ticket); // une archive du foyer par lien
       return sendExport(target.exportedBy, response);
     } },
 

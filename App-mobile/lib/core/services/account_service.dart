@@ -115,4 +115,25 @@ class AccountService {
     if (kIsWeb) return _api.uri('/v1/export');
     return _api.downloadUri(await _api.post('/v1/export/download'));
   }
+
+  // --- Extension du navigateur ---
+
+  /// Version de l'extension que l'instance propose en téléchargement, ou `null`
+  /// si elle n'en fournit pas (serveur plus ancien, ou installé sans elle).
+  static Future<String?> extensionVersion() async {
+    try {
+      final data = await _api.get('/v1/extension') as Map<String, dynamic>;
+      return data['version'] as String?;
+    } on ApiException catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Adresse qui télécharge l'archive de l'extension. Application installée :
+  /// lien temporaire, comme pour l'export.
+  static Future<Uri> extensionUrl() async {
+    if (kIsWeb) return _api.uri('/v1/extension/archive');
+    return _api.downloadUri(await _api.post('/v1/extension/download'));
+  }
 }

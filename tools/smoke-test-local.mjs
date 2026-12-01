@@ -39,7 +39,7 @@ let server = null;
 
 async function start() {
   server = spawn(process.execPath, [join(root, 'backend', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(port), DATA_DIR: data, WEB_DIR: web },
+    env: { ...process.env, PORT: String(port), DATA_DIR: data, WEB_DIR: web, EXTENSION_DIR: join(root, 'extension') },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let tries = 0; tries < 80; tries++) {

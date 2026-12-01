@@ -30,7 +30,7 @@ Le serveur tient en quelques modules de `backend/src/` : `db.js` (schéma et mig
 
 Les photos sont des fichiers JPEG dans `DATA_DIR/photos`, une ligne par photo dans la base. Le nettoyage, lancé par l'administrateur après un aperçu, supprime les photos des articles dont l'avis est validé depuis plus de X jours (30 au moins) ; les fiches et leurs textes restent. Il n'y a pas de purge automatique.
 
-L'extension n'a pas de serveur imposé : l'utilisateur saisit l'adresse de son instance et un jeton de portée `import`, et le navigateur ne lui accorde l'accès qu'à cette adresse. Un test du serveur exécute le vrai service worker de l'extension face à l'API, pour que les deux côtés du contrat d'import ne puissent pas diverger.
+L'instance fournit elle-même l'extension, dans sa propre version : les paramètres la proposent en téléchargement, prête à être chargée dans le navigateur. L'extension n'a pas de serveur imposé : l'utilisateur saisit l'adresse de son instance et un jeton de portée `import`, et le navigateur ne lui accorde l'accès qu'à cette adresse. Un test du serveur exécute le vrai service worker de l'extension face à l'API, pour que les deux côtés du contrat d'import ne puissent pas diverger.
 
 Le premier compte se crée par un écran libre tant qu'aucun compte n'existe : la première personne qui ouvre l'instance en devient l'administrateur.
 
@@ -63,7 +63,7 @@ La recherche et les synthèses portent sur les articles chargés et le signalent
 
 ## Livraison
 
-**Une image, un volume.** Le `Dockerfile` à la racine construit tout depuis les sources : une première étape compile l'application web avec le SDK Flutter pris à une révision vérifiée, une deuxième installe les dépendances du serveur, la dernière réunit le tout sur Node (Alpine). Les deux premières tournent sur la machine de construction et la dernière ne lance aucune commande : l'image se construit pour amd64 comme pour arm64, sans émulation. Le serveur tourne sous un compte sans privilège ; le code et l'application appartiennent à root, il ne peut pas les modifier. Il n'écrit que dans `/data` (base SQLite et photos), qui est le seul volume.
+**Une image, un volume.** Le `Dockerfile` à la racine construit tout depuis les sources : une première étape compile l'application web avec le SDK Flutter pris à une révision vérifiée, une deuxième installe les dépendances du serveur, la dernière réunit le tout sur Node (Alpine), avec les fichiers de l'extension du navigateur. Les deux premières tournent sur la machine de construction et la dernière ne lance aucune commande : l'image se construit pour amd64 comme pour arm64, sans émulation. Le serveur tourne sous un compte sans privilège ; le code et l'application appartiennent à root, il ne peut pas les modifier. Il n'écrit que dans `/data` (base SQLite et photos), qui est le seul volume.
 
 `docker-compose.yml` télécharge l'image publiée (`docker-compose.build.yml` la construit depuis les sources) et lance ce conteneur en lecture seule, sans aucune capacité Linux, avec `no-new-privileges`. Par défaut, le port n'est publié que sur `127.0.0.1` : tant qu'aucun compte n'existe, la première personne qui ouvre l'instance en devient l'administrateur, et l'exposer au réseau doit donc être un choix (`VINENOTE_BIND` dans `.env`). HTTPS est apporté par un proxy placé devant l'instance, avec `TRUST_PROXY=true`.
 
