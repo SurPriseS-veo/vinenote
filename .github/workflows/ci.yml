@@ -21,6 +21,9 @@ jobs:
       - name: API tests
         working-directory: backend
         run: npm ci --ignore-scripts && npm test
+      # Le guide reproduit docker-compose.yml pour Portainer : la copie doit rester fidèle.
+      - name: Guide in sync with docker-compose.yml
+        run: node tools/check-docs.mjs
 
   flutter:
     runs-on: ubuntu-latest

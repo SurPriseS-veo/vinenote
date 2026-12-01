@@ -39,9 +39,74 @@ docker compose ps
 
 Son état passe à `healthy` en moins d'une minute.
 
+#### Avec Portainer
+
+Si vous gérez vos conteneurs avec Portainer, aucune ligne de commande n'est nécessaire :
+
+1. Ouvrez **Stacks → Add stack** et nommez la pile `vinenote`.
+2. Choisissez **Web editor** et collez-y le contenu de `docker-compose.yml`, reproduit ci-dessous.
+3. Pour ouvrir l'instance à votre réseau local, ajoutez dans **Environment variables** la variable `VINENOTE_BIND` avec la valeur `0.0.0.0`. Si le port 8080 est déjà pris sur la machine, ajoutez aussi `VINENOTE_PORT` avec un port libre.
+4. Cliquez sur **Deploy the stack**, puis vérifiez dans **Containers** que le conteneur passe à l'état `healthy`.
+
+<details>
+<summary>Contenu de <code>docker-compose.yml</code>, à coller dans Portainer</summary>
+
+```yaml
+# Instance VineNote : un conteneur (serveur + application web) et un volume pour la
+# base SQLite et les photos. L'image est téléchargée toute prête, pour les processeurs
+# Intel et AMD 64 bits comme pour les ARM 64 bits.
+#
+#   docker compose up -d
+#
+# Ce fichier se suffit à lui-même : il se colle tel quel dans une pile Portainer.
+# Réglages, tous facultatifs, dans un fichier .env placé à côté de lui (modèle : .env.example)
+# ou dans les variables d'environnement de la pile :
+#   VINENOTE_BIND  adresse d'écoute sur la machine hôte (127.0.0.1 ; 0.0.0.0 pour le réseau)
+#   VINENOTE_PORT  port sur la machine hôte (8080)
+#   TRUST_PROXY    true derrière un proxy HTTPS
+# Guide : README.md, « Installation ». Pour construire l'image depuis les sources au lieu
+# de la télécharger : docker-compose.build.yml.
+name: vinenote
+services:
+  vinenote:
+    image: ${VINENOTE_IMAGE:-ghcr.io/surprises-veo/vinenote:2}
+    restart: unless-stopped
+    init: true
+    ports:
+      # Par défaut, l'instance n'est joignable que depuis cette machine : tant qu'aucun
+      # compte n'existe, la première personne qui l'ouvre en devient l'administrateur.
+      - "${VINENOTE_BIND:-127.0.0.1}:${VINENOTE_PORT:-8080}:8080"
+    environment:
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-}"
+      RATE_LIMIT_PER_MINUTE: "${RATE_LIMIT_PER_MINUTE:-120}"
+      IMPORT_DAILY_ITEM_LIMIT: "${IMPORT_DAILY_ITEM_LIMIT:-10000}"
+    volumes:
+      - vinenote-data:/data
+    # Le serveur n'écrit que dans /data : le reste du conteneur est en lecture seule.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  vinenote-data:
+```
+
+</details>
+
 ### 2. Créer votre compte
 
 Sur cette même machine, ouvrez `http://localhost:8080` et créez le compte administrateur. Faites-le sans attendre : **tant qu'aucun compte n'existe, la première personne qui ouvre l'instance en devient l'administrateur**. C'est pourquoi elle n'est joignable, par défaut, que depuis la machine qui l'héberge.
+
+Si l'instance tourne sur un serveur sans écran, ouvrez-la d'abord à votre réseau local (`VINENOTE_BIND=0.0.0.0`, voir plus bas), puis créez le compte depuis votre ordinateur, à l'adresse `http://<adresse du serveur>:8080`.
 
 Les autres membres du foyer se créent ensuite dans **Paramètres → Foyer → Ajouter un membre**.
 
@@ -142,6 +207,7 @@ Hors du poste local, placer le serveur derrière un proxy HTTPS : l'application 
 | Application | `cd App-mobile && flutter test` | Faux serveur en mémoire, sans réseau |
 | Installation de zéro, sans Docker | `node tools/smoke-test-local.mjs` | Vrai serveur lancé pour l'occasion sur des données jetables, PWA compilée, redémarrage compris |
 | Image Docker | `docker build -t vinenote:local . && sh tools/docker-smoke-test.sh vinenote:local` | Installation de zéro dans un conteneur jetable, puis conteneur recréé sur le même volume |
+| Guide | `node tools/check-docs.mjs` | Le fichier de lancement reproduit dans ce guide est identique à `docker-compose.yml` |
 
 ## Avertissement
 
