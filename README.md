@@ -9,34 +9,73 @@ Carnet de suivi Amazon Vine à héberger soi-même : commandes, avis, photos et 
 - **Agents IA** : un serveur MCP permet à Claude Code, Codex ou Antigravity de lire vos articles et de préparer des brouillons d'avis.
 - **Vos données chez vous** : export ZIP, nettoyage des anciennes photos, aucune publicité, aucun compte tiers.
 
-| Dossier | Rôle |
-| --- | --- |
-| `backend/` | Serveur de l'instance : comptes, articles, photos, import de l'extension, serveur MCP ; sert aussi l'application web |
-| `App-mobile/` | Application Flutter : PWA servie par le serveur, et APK Android où l'on saisit l'adresse du serveur |
-| `extension/` | Extension Chromium : lit les pages Amazon Vine et envoie les articles au serveur |
-| `Dockerfile`, `docker-compose.yml` | Image unique (serveur + application web) et son lancement |
-| `tools/` | Essai d'installation de l'image, compilation Android |
-| `docs/` | Architecture, design system, guide MCP |
+## Installation
 
-## Installer avec Docker
+Trois étapes : lancer le serveur, créer votre compte, installer l'extension dans votre navigateur. Comptez une vingtaine de minutes la première fois, dont une bonne moitié à attendre que Docker construise l'application.
 
-Il faut Docker et son extension Compose. Depuis une copie du dépôt :
+### 1. Lancer le serveur
+
+Il vous faut :
+
+- une machine allumée quand vous utilisez VineNote : votre ordinateur suffit pour essayer, un NAS ou un petit serveur convient à l'usage quotidien ;
+- [Docker](https://docs.docker.com/get-started/get-docker/) : Docker Desktop sous Windows et macOS ; sous Linux, Docker Engine et son extension Compose ;
+- [Git](https://git-scm.com/downloads), pour récupérer le code puis les mises à jour.
+
+Dans un terminal :
 
 ```
+git clone https://github.com/SurPriseS-veo/vinenote.git
+cd vinenote
 docker compose up -d --build
 ```
 
-La première construction compile l'application et télécharge le SDK Flutter : compter plusieurs minutes, et quelques gigaoctets de cache de construction. L'instance répond ensuite sur `http://localhost:8080`.
+La première fois, Docker télécharge de quoi compiler l'application, puis la construit : une dizaine de minutes sur un ordinateur récent, et quelques gigaoctets de cache de construction. Sur une petite machine, c'est plus long ; la construction n'a pas été essayée sur un processeur ARM. Les démarrages suivants sont immédiats.
 
-1. Ouvrir cette adresse et créer le compte administrateur. **Tant qu'aucun compte n'existe, la première personne qui ouvre l'instance en devient l'administrateur** : c'est pourquoi elle n'est joignable, par défaut, que depuis la machine qui l'héberge.
-2. Dans **Paramètres → Extension et agents IA**, créer un jeton d'accès, puis le saisir dans l'extension avec l'adresse de l'instance.
+Pour vérifier que l'instance tourne :
+
+```
+docker compose ps
+```
+
+Son état passe à `healthy` en moins d'une minute.
+
+### 2. Créer votre compte
+
+Sur cette même machine, ouvrez `http://localhost:8080` et créez le compte administrateur. Faites-le sans attendre : **tant qu'aucun compte n'existe, la première personne qui ouvre l'instance en devient l'administrateur**. C'est pourquoi elle n'est joignable, par défaut, que depuis la machine qui l'héberge.
+
+Les autres membres du foyer se créent ensuite dans **Paramètres → Foyer → Ajouter un membre**.
+
+### 3. Installer l'extension
+
+L'extension lit vos pages Amazon Vine et envoie commandes et avis à votre instance. Elle s'installe dans Chrome ou Edge, sur l'ordinateur où vous consultez Amazon. Le dossier `extension` du code doit s'y trouver : si le serveur est sur une autre machine, téléchargez le code sur cet ordinateur aussi (sur la page du dépôt, **Code → Download ZIP**, puis décompressez l'archive).
+
+1. Dans VineNote, ouvrez **Paramètres → Extension et agents IA → Créer un jeton d'accès** et choisissez la portée « Extension du navigateur ». Copiez le jeton : il n'est affiché qu'une fois.
+2. Dans le navigateur, ouvrez `chrome://extensions` (ou `edge://extensions`), activez le **mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** (« Load unpacked ») et choisissez le dossier `extension`.
+3. Cliquez sur l'icône de l'extension, ouvrez **Connexion au serveur**, saisissez l'adresse de l'instance (`http://localhost:8080` si elle tourne sur cet ordinateur) et collez le jeton.
+4. Cliquez sur **Enregistrer et vérifier** et acceptez l'accès que demande le navigateur : l'extension affiche le nom de votre foyer.
+5. Connecté à Amazon dans ce navigateur, lancez depuis l'extension l'import des commandes, puis celui des avis. Vos articles apparaissent dans VineNote.
+
+Le détail (reprise d'un import interrompu, limites connues) est dans [extension/README.md](extension/README.md).
+
+### Depuis un autre appareil ou un téléphone
+
+Par défaut, seule la machine qui héberge l'instance peut l'ouvrir. Créez d'abord votre compte, puis choisissez :
+
+- **Sur votre réseau local, en HTTP** : copiez `.env.example` vers `.env`, mettez-y `VINENOTE_BIND=0.0.0.0`, puis relancez `docker compose up -d`. L'instance s'ouvre alors dans un navigateur à l'adresse `http://<adresse de la machine>:8080`. À réserver à un réseau de confiance : en HTTP, mots de passe et jetons circulent en clair.
+- **Depuis l'extérieur, en HTTPS** : placez l'instance derrière un proxy HTTPS (celui de votre NAS, Caddy, Traefik, nginx…) qui transmet vers `http://127.0.0.1:8080`, et mettez `TRUST_PROXY=true` dans `.env`. Les précautions sont dans [SECURITY.md](SECURITY.md).
+
+Sur un téléphone, ouvrez l'adresse de l'instance dans le navigateur : c'est la même application que sur l'ordinateur. L'application Android, elle, exige HTTPS, et il n'y a pas d'APK à télécharger : elle se compile depuis les sources, voir [App-mobile/README.md](App-mobile/README.md).
+
+## Au quotidien
+
+Les commandes se lancent depuis le dossier `vinenote`.
 
 | Besoin | Comment |
 | --- | --- |
-| Régler l'instance | Copier `.env.example` vers `.env` : adresse et port d'écoute, proxy, limites |
-| Y accéder depuis d'autres appareils | La placer derrière un proxy HTTPS, avec `TRUST_PROXY=true` : l'application Android exige HTTPS. Sur un réseau local de confiance, `VINENOTE_BIND=0.0.0.0` l'ouvre en HTTP, pour la PWA seulement |
 | Mettre à jour | `git pull`, puis `docker compose up -d --build` : les données restent dans le volume |
+| Arrêter, relancer | `docker compose stop`, puis `docker compose start` |
 | Lire le journal | `docker compose logs -f vinenote` |
+| Changer un réglage | Copier `.env.example` vers `.env`, le modifier (adresse et port d'écoute, proxy, limites), puis `docker compose up -d` |
 | Mot de passe perdu | `docker compose exec vinenote node src/cli.js user reset-password <identifiant>` |
 
 Les données (base SQLite et photos) sont dans le volume `vinenote-data`, monté sur `/data` ; le reste du conteneur est en lecture seule. Pour les sauvegarder, arrêter l'instance le temps de la copie :
@@ -47,7 +86,27 @@ docker run --rm --volumes-from "$(docker compose ps -aq vinenote)" -v "$PWD":/sa
 docker compose start
 ```
 
-## Développer sans Docker
+## Documentation
+
+- [Extension](extension/README.md) : installation dans Chrome ou Edge, connexion à l'instance, reprise d'un import.
+- [Agents IA (MCP)](docs/MCP.md) : outils et configuration de Claude Code, Codex et Antigravity.
+- [Application](App-mobile/README.md) : PWA, application Android, tests.
+- [Serveur et contrat de l'API](backend/README.md) : configuration, comptes, jetons, routes.
+- [Architecture](docs/ARCHITECTURE.md) : composants, fonctionnement de l'application, image Docker.
+- [Design system](docs/DESIGN_SYSTEM.md) et [journal des changements](CHANGELOG.md).
+
+## Pour développer
+
+| Dossier | Rôle |
+| --- | --- |
+| `backend/` | Serveur de l'instance : comptes, articles, photos, import de l'extension, serveur MCP ; sert aussi l'application web |
+| `App-mobile/` | Application Flutter : PWA servie par le serveur, et APK Android où l'on saisit l'adresse du serveur |
+| `extension/` | Extension Chromium : lit les pages Amazon Vine et envoie les articles au serveur |
+| `Dockerfile`, `docker-compose.yml` | Image unique (serveur + application web) et son lancement |
+| `tools/` | Essai d'installation de l'image, compilation Android |
+| `docs/` | Architecture, design system, guide MCP |
+
+### Sans Docker
 
 Outils de référence : Node **24**, Flutter **3.47.4** / Dart **3.13.3**. Les dépendances sont verrouillées.
 
@@ -61,7 +120,7 @@ Les données de cet essai sont dans `backend/data/`.
 
 Hors du poste local, placer le serveur derrière un proxy HTTPS : l'application installée l'exige, et ni le mot de passe ni la session ne doivent circuler en clair.
 
-## Tests
+### Tests
 
 | Composant | Commande | Portée |
 | --- | --- | --- |
@@ -70,15 +129,6 @@ Hors du poste local, placer le serveur derrière un proxy HTTPS : l'application 
 | Application | `cd App-mobile && flutter test` | Faux serveur en mémoire, sans réseau |
 | Installation de zéro, sans Docker | `node tools/smoke-test-local.mjs` | Vrai serveur lancé pour l'occasion sur des données jetables, PWA compilée, redémarrage compris |
 | Image Docker | `docker build -t vinenote:local . && sh tools/docker-smoke-test.sh vinenote:local` | Installation de zéro dans un conteneur jetable, puis conteneur recréé sur le même volume |
-
-## Documentation
-
-- [Architecture](docs/ARCHITECTURE.md) : composants, fonctionnement de l'application, image Docker.
-- [Serveur et contrat de l'API](backend/README.md) : configuration, comptes, jetons, routes.
-- [Agents IA (MCP)](docs/MCP.md) : outils et configuration de Claude Code, Codex et Antigravity.
-- [Extension](extension/README.md) : installation dans Chrome ou Edge, connexion à l'instance.
-- [Application](App-mobile/README.md) : PWA, application Android, tests.
-- [Design system](docs/DESIGN_SYSTEM.md) et [journal des changements](CHANGELOG.md).
 
 ## Avertissement
 

@@ -1,0 +1,90 @@
+name: Publish the VineNote image
+# Construit l'image pour amd64 et arm64 à partir des sources et joue l'installation de zéro
+# sur une machine de chaque architecture. Pour une étiquette vX.Y.Z seulement, pousse ensuite
+# ces mêmes images, déjà essayées, sur le registre de conteneurs de GitHub.
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    # Sur la branche, un essai à blanc quand la fabrication de l'image change.
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - tools/release-image.sh
+      - tools/docker-smoke-test.sh
+      - tools/smoke-test.mjs
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+# Le flux ne fait que lire le dépôt. Seul le travail de publication peut écrire un paquet,
+# et il ne tourne que pour une étiquette.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build amd64 and arm64, test amd64
+    # Ce flux publie sur le registre de GitHub : il n'a pas de sens sur une autre forge.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Version (a tag must match it)
+        run: sh tools/release-image.sh version
+      - name: Build both images from sources
+        run: sh tools/release-image.sh build "$RUNNER_TEMP/images"
+      - name: Install from scratch in the amd64 image
+        run: sh tools/docker-smoke-test.sh vinenote:amd64
+      - name: Keep both images for the next jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: images
+          path: ${{ runner.temp }}/images/*.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  test-arm64:
+    name: Test arm64 on an arm64 machine
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: images
+          path: ${{ runner.temp }}/images
+      - name: Install from scratch in the arm64 image
+        run: |
+          test "$(uname -m)" = "aarch64"
+          docker load -i "$RUNNER_TEMP/images/vinenote-arm64.tar"
+          test "$(docker image inspect -f '{{.Architecture}}' vinenote:arm64)" = "arm64"
+          sh tools/docker-smoke-test.sh vinenote:arm64
+
+  publish:
+    name: Push the tested images
+    needs: [build, test-arm64]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: images
+          path: ${{ runner.temp }}/images
+      - name: Sign in to the GitHub container registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Push both images and assemble their tags
+        run: |
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          sh tools/release-image.sh publish "$RUNNER_TEMP/images" "$image"

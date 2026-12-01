@@ -3,7 +3,7 @@
 #
 #   docker compose up -d --build
 #
-# Réglages : copier .env.example vers .env. Guide : README.md, « Installer avec Docker ».
+# Réglages : copier .env.example vers .env. Guide : README.md, « Installation ».
 services:
   vinenote:
     build: .

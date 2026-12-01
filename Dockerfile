@@ -4,9 +4,14 @@
 #
 # Tout est construit depuis les sources du dépôt, sans artefact local. La première
 # construction télécharge le SDK Flutter : compter plusieurs minutes.
+#
+# L'application web et les dépendances du serveur (du JavaScript, le même pour tous les
+# processeurs) sont construites sur la machine de construction, et l'étape finale ne lance
+# aucune commande : l'image se construit ainsi pour une autre architecture sans émulation
+# (tools/release-image.sh). BuildKit, le constructeur par défaut de Docker, est requis.
 
 # --- 1. Application web ---
-FROM ubuntu:24.04 AS web
+FROM --platform=$BUILDPLATFORM ubuntu:24.04 AS web
 ARG FLUTTER_REVISION=9584c6713b324636289d067944a46fd6b49df14b
 ARG FLUTTER_VERSION=3.47.4
 ENV DEBIAN_FRONTEND=noninteractive FLUTTER_ROOT=/opt/flutter PUB_CACHE=/opt/pub-cache
@@ -29,15 +34,24 @@ COPY App-mobile/ ./
 # --no-web-resources-cdn : la PWA charge son moteur depuis l'instance, pas depuis un serveur tiers.
 RUN flutter build web --release --no-pub --no-web-resources-cdn
 
-# --- 2. Serveur ---
-FROM node:24.18.0-alpine
+# --- 2. Dépendances du serveur ---
+FROM --platform=$BUILDPLATFORM node:24.18.0-alpine AS deps
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json ./
+# /data : dossier vide, recopié plus bas avec son propriétaire.
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
-    && mkdir /data && chown node:node /data
+    && mkdir /data
+
+# --- 3. Serveur ---
+FROM node:24.18.0-alpine
+WORKDIR /app
 # Le code et l'application appartiennent à root : le compte du serveur les lit sans pouvoir les modifier.
+COPY backend/package.json backend/package-lock.json ./
+COPY --from=deps /app/node_modules ./node_modules
 COPY backend/src ./src
 COPY --from=web /app/build/web ./web
+# Seul /data appartient au compte du serveur.
+COPY --from=deps --chown=node:node /data /data
 USER node
 # La base SQLite et les photos vivent dans /data : y monter un volume pour les conserver.
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/app/web

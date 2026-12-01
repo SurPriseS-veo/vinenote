@@ -1,6 +1,7 @@
 # Contexte de la construction de l'image (Dockerfile à la racine).
 .git
 .gitea
+.github
 .agents
 .claude
 .cache
