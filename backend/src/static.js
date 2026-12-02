@@ -17,7 +17,8 @@ const AMAZON_IMAGES = 'https://*.media-amazon.com https://*.ssl-images-amazon.co
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${AMAZON_IMAGES}`, "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self' https://fonts.gstatic.com ${AMAZON_IMAGES}`, "worker-src 'self' blob:", "manifest-src 'self'",
+  // blob: requis pour que Flutter Web (image_picker) puisse lire les octets d'une photo sélectionnée.
+  `connect-src 'self' blob: https://fonts.gstatic.com ${AMAZON_IMAGES}`, "worker-src 'self' blob:", "manifest-src 'self'",
   "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
 

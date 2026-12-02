@@ -54,6 +54,7 @@ test('the web application is served from the API’s own origin, with revalidati
   const policy = home.headers.get('content-security-policy');
   assert.match(policy, /default-src 'self'/);
   assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'(;|$)/); // aucun script en ligne ni d'un autre site
+  assert.match(policy, /connect-src 'self' blob:/); // requis par image_picker sur le web pour lire le Blob local
   assert.match(policy, /frame-ancestors 'none'/);
 
   const script = await fetch(origin + '/main.dart.js');

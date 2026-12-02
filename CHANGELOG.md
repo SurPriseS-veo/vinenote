@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.3.1
+
+- **Photos sur le navigateur (PWA)** : autorise `blob:` dans la directive `connect-src` de la politique de sécurité du serveur afin que l'ajout d'une photo depuis le navigateur ne soit plus bloqué (*Could not load Blob from its URL*).
+
 ## 2.3.0
 
 - **File d'avis IA et champ séparé** : nouveau bloc « Avis rédigé par l'IA » sur chaque fiche article, séparé de vos notes personnelles (`reviewDraft`), avec bouton *Demander l'avis à l'IA*, consigne ponctuelle facultative pour l'article, suivi d'état en direct (*En attente de l'IA* / *Avis IA prêt* avec date) et bouton *Copier l'avis IA*. Des badges correspondants apparaissent aussi dans la liste des articles.
