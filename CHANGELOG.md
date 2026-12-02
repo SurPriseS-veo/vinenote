@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.1.2
+
+- Aucun changement : version publiée pour vérifier, sur une vraie mise à jour, que l'extension garde ses réglages.
+
 ## 2.1.1
 
 - **Extension, réglages conservés** : l'extension porte désormais une identité fixe. Ses réglages ne sont plus perdus quand elle est chargée depuis un autre dossier, ce qui arrivait à chaque mise à jour décompressée ailleurs. En passant à cette version, l'adresse du serveur et le jeton sont à saisir une dernière fois.
