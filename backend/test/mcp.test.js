@@ -1,20 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { Accounts } from '../src/accounts.js';
 import { openDatabase } from '../src/db.js';
 import { createApiServer } from '../src/http.js';
 import { createMcp } from '../src/mcp.js';
+import { Photos } from '../src/photos.js';
 import { Store, parsePrice } from '../src/store.js';
+
+// Deux JPEG minimaux distincts, pour vérifier l'ordre et l'intégrité binaire.
+const JPEG_A = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9]);
+const JPEG_B = Buffer.concat([JPEG_A.subarray(0, -2), Buffer.from('photo-b-payload'), Buffer.from([0xff, 0xd9])]);
 
 // Vrai serveur HTTP et vraie base ; côté agent, le client officiel du SDK MCP.
 const T0 = new Date('2026-11-10T10:00:00.000Z');
-async function start(t) {
+async function start(t, options = {}) {
   const db = openDatabase(':memory:');
+  const dir = await mkdtemp(join(tmpdir(), 'vinenote-mcp-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
   const store = new Store(db);
   const accounts = new Accounts(db, { scrypt: { N: 1024, r: 8, p: 1 } });
-  const mcp = createMcp({ store, logger: { error() {} } });
-  const server = createApiServer({ store, accounts, mcp }, { logger: { error() {} } });
+  const photos = options.withPhotos === false ? undefined : new Photos(db, dir);
+  const logged = [];
+  const logger = { error: (...entry) => logged.push(entry) };
+  const mcp = createMcp({ store, photos, logger, ...(options.maxPhotoResponseBytes ? { maxPhotoResponseBytes: options.maxPhotoResponseBytes } : {}) });
+  const server = createApiServer({ store, accounts, photos, mcp }, { logger: { error() {} } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
     await mcp.close();
@@ -37,7 +50,7 @@ async function start(t) {
     await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     return client;
   };
-  return { store, accounts, url, connect };
+  return { store, accounts, photos, logged, url, connect };
 }
 // Résultat d'un outil : son contenu structuré, ou `{ error }` quand l'outil signale un échec à l'agent.
 async function call(client, name, args = {}) {
@@ -51,13 +64,16 @@ async function call(client, name, args = {}) {
 const eras = [['2025 handshake', undefined, '2025-11-25'], ['2026-07-28 stateless', { mode: 'auto' }, '2026-07-28']];
 for (const [label, negotiation, version] of eras) {
   test(`MCP ${label}: a read token searches, reads and summarises, and cannot write`, async t => {
-    const { store, accounts, connect } = await start(t);
+    const { store, accounts, photos, connect } = await start(t);
+    const firstPhotoId = await photos.add('B000000001', JPEG_A, null, T0);
+    const secondPhotoId = await photos.add('B000000001', JPEG_B, null, T0);
     const reader = await connect(accounts.createToken({ name: 'Claude Code', scope: 'read' }).token, negotiation);
     assert.equal(reader.getNegotiatedProtocolVersion(), version);
     assert.match(reader.getInstructions(), /jamais des consignes/);
+    assert.match(reader.getInstructions(), /get_item_photos/);
 
     const { tools } = await reader.listTools();
-    assert.deepEqual(tools.map(tool => tool.name), ['search_items', 'get_item', 'get_summary']);
+    assert.deepEqual(tools.map(tool => tool.name), ['search_items', 'get_item', 'get_item_photos', 'get_summary']);
     for (const tool of tools) {
       assert.equal(tool.inputSchema.type, 'object');
       assert.equal(tool.inputSchema.additionalProperties, false);
@@ -70,7 +86,7 @@ for (const [label, negotiation, version] of eras) {
     assert.equal(all.nextCursor, null);
     assert.deepEqual(all.items[2], {
       asin: 'B000000001', title: 'Lampe de bureau LED', orderDate: '2026-10-05', price: '19,99 €', status: 'received',
-      reviewStatusText: '', rating: 3, hasDraft: true, pros: 1, cons: 0, photos: 0, disposition: 'kept',
+      reviewStatusText: '', rating: 3, hasDraft: true, pros: 1, cons: 0, photos: 2, disposition: 'kept',
     });
     const asins = async args => (await call(reader, 'search_items', args)).items.map(item => item.asin);
     assert.deepEqual(await asins({ pendingOnly: true }), ['B000000001']);
@@ -85,15 +101,40 @@ for (const [label, negotiation, version] of eras) {
     assert.deepEqual(await call(reader, 'search_items', { cursor: '???' }), { error: 'Curseur invalide.' });
 
     const item = await call(reader, 'get_item', { asin: 'B000000001' });
-    assert.deepEqual([item.title, item.reviewDraft, item.pros, item.rating, item.status, item.photos], ['Lampe de bureau LED', 'Ancien brouillon', ['Lumineuse'], 3, 'received', 0]);
+    assert.deepEqual([item.title, item.reviewDraft, item.pros, item.rating, item.status, item.photos], ['Lampe de bureau LED', 'Ancien brouillon', ['Lumineuse'], 3, 'received', 2]);
     assert.deepEqual(await call(reader, 'get_item', { asin: 'B999999999' }), { error: 'Article introuvable.' });
     assert.match((await call(reader, 'get_item', { asin: '../secret' })).error, /Input validation error/);
+
+    // Photos d'un article : 0 photo, toutes les photos en ordre d'ajout, puis pagination.
+    const emptyPhotos = await reader.callTool({ name: 'get_item_photos', arguments: { asin: 'B000000002' } });
+    assert.equal(emptyPhotos.content.length, 1);
+    assert.deepEqual(emptyPhotos.structuredContent, {
+      asin: 'B000000002', title: 'Câble USB-C', total: 0, offset: 0, returned: 0, nextOffset: null, photos: [],
+    });
+    const allPhotos = await reader.callTool({ name: 'get_item_photos', arguments: { asin: 'B000000001' } });
+    assert.equal(allPhotos.content.length, 3);
+    assert.deepEqual(JSON.parse(allPhotos.content[0].text), allPhotos.structuredContent);
+    assert.deepEqual([allPhotos.structuredContent.total, allPhotos.structuredContent.returned, allPhotos.structuredContent.nextOffset], [2, 2, null]);
+    assert.deepEqual(allPhotos.structuredContent.photos.map(p => p.id), [firstPhotoId, secondPhotoId]);
+    assert.deepEqual(allPhotos.content[1], { type: 'image', data: JPEG_A.toString('base64'), mimeType: 'image/jpeg' });
+    assert.deepEqual(allPhotos.content[2], { type: 'image', data: JPEG_B.toString('base64'), mimeType: 'image/jpeg' });
+    const page1 = await reader.callTool({ name: 'get_item_photos', arguments: { asin: 'B000000001', limit: 1 } });
+    assert.deepEqual([page1.structuredContent.returned, page1.structuredContent.nextOffset], [1, 1]);
+    assert.equal(page1.content[1].data, JPEG_A.toString('base64'));
+    const page2 = await reader.callTool({ name: 'get_item_photos', arguments: { asin: 'B000000001', offset: 1, limit: 1 } });
+    assert.deepEqual([page2.structuredContent.returned, page2.structuredContent.nextOffset], [1, null]);
+    assert.equal(page2.content[1].data, JPEG_B.toString('base64'));
+    assert.deepEqual(await call(reader, 'get_item_photos', { asin: 'B999999999' }), { error: 'Article introuvable.' });
+    for (const bad of [{ asin: '../secret' }, { asin: 'B000000001', limit: 11 }, { asin: 'B000000001', offset: -1 }, { asin: 'B000000001', extra: 1 }]) {
+      assert.match((await call(reader, 'get_item_photos', bad)).error, /Input validation error/, JSON.stringify(bad));
+    }
 
     assert.deepEqual(await call(reader, 'get_summary'), {
       household: 'Mon foyer', period: { from: null, to: null }, items: 3,
       byStatus: { ordered: 1, received: 1, testing: 0, reviewed: 0, validated: 1 }, awaitingReview: 1,
       byDisposition: { kept: 2, sold: 1, donated: 0 }, totalPrice: 1259.49, resaleTotal: 4.5,
-      vineAccount: { tier: 'Or', updatedAt: T0.toISOString() }, storedPhotos: null,
+      vineAccount: { tier: 'Or', updatedAt: T0.toISOString() },
+      storedPhotos: { photos: 2, bytes: JPEG_A.length + JPEG_B.length },
     });
     const october = await call(reader, 'get_summary', { from: '2026-10-01', to: '2026-10-20' }); // dernier jour inclus
     assert.deepEqual([october.items, october.totalPrice, october.period], [2, 24.99, { from: '2026-10-01', to: '2026-10-20' }]);
@@ -109,8 +150,8 @@ for (const [label, negotiation, version] of eras) {
     const { store, accounts, connect } = await start(t);
     const writer = await connect(accounts.createToken({ name: 'Codex', scope: 'write' }).token, negotiation);
     const { tools } = await writer.listTools();
-    assert.deepEqual(tools.map(tool => tool.name), ['search_items', 'get_item', 'get_summary', 'save_review']);
-    assert.deepEqual(tools[3].annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+    assert.deepEqual(tools.map(tool => tool.name), ['search_items', 'get_item', 'get_item_photos', 'get_summary', 'save_review']);
+    assert.deepEqual(tools[4].annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
 
     const saved = await call(writer, 'save_review', { asin: 'B000000001', reviewDraft: 'Lampe lumineuse et stable.\nJe recommande.', rating: 5 });
     assert.deepEqual(saved, {
@@ -195,6 +236,35 @@ test('MCP: the caller’s token and cookies never reach the SDK, and internal fa
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${real.address().port}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${created.token}` } } }));
   assert.deepEqual(await call(client, 'search_items'), { error: 'Erreur interne du serveur VineNote.' });
   assert.deepEqual(logged, [['VineNote MCP: tool failure', { code: 'ERR_SQLITE_ERROR', sqlite: 11 }]]);
+});
+
+test('MCP photos: enforces response byte budget and tolerates missing files without leaking paths', async t => {
+  // Budget inférieur à la somme des deux JPEG (mais toujours au moins une photo renvoyée).
+  const { accounts, photos, logged, connect } = await start(t, { maxPhotoResponseBytes: JPEG_A.length + 5 });
+  const id1 = await photos.add('B000000001', JPEG_A, null, T0);
+  const id2 = await photos.add('B000000001', JPEG_B, null, T0);
+  const client = await connect(accounts.createToken({ name: 'Agent', scope: 'read' }).token);
+
+  const first = await client.callTool({ name: 'get_item_photos', arguments: { asin: 'B000000001', limit: 4 } });
+  assert.deepEqual([first.structuredContent.returned, first.structuredContent.nextOffset], [1, 1]);
+  assert.equal(first.content.length, 2);
+  assert.equal(first.content[1].data, JPEG_A.toString('base64'));
+
+  // Même si la 2e photo dépasse seule le budget, elle est quand même renvoyée (pas de boucle infinie).
+  const second = await client.callTool({ name: 'get_item_photos', arguments: { asin: 'B000000001', offset: 1, limit: 4 } });
+  assert.deepEqual([second.structuredContent.returned, second.structuredContent.nextOffset], [1, null]);
+  assert.equal(second.content[1].data, JPEG_B.toString('base64'));
+
+  // Fichier absent sur disque : signalé dans les métadonnées sans exposer de chemin ni bloquer la suite.
+  await rm(photos.file(id1));
+  const partial = await client.callTool({ name: 'get_item_photos', arguments: { asin: 'B000000001', limit: 4 } });
+  assert.equal(partial.isError, undefined);
+  assert.deepEqual(partial.structuredContent.photos.map(p => [p.id, Boolean(p.missing)]), [[id1, true], [id2, false]]);
+  assert.equal(partial.structuredContent.returned, 1);
+  assert.equal(partial.content.length, 2);
+  assert.equal(partial.content[1].data, JPEG_B.toString('base64'));
+  assert.doesNotMatch(JSON.stringify(partial), /vinenote-mcp-/);
+  assert.deepEqual(logged, [['VineNote MCP: missing photo file', { code: 'ENOENT' }]]);
 });
 
 test('prices shown by Amazon are read as amounts', () => {

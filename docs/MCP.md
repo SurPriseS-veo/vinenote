@@ -4,24 +4,25 @@ Chaque instance VineNote expose un serveur [MCP](https://modelcontextprotocol.io
 
 C'est l'agent qui rédige, avec son propre modèle. Le serveur lui donne les articles et les notes, puis enregistre son texte : il n'appelle aucun modèle d'IA et n'a besoin d'aucune clé d'API d'IA.
 
-**État au 30 novembre 2026.** Le serveur est testé avec le client officiel du SDK MCP, dans les deux générations du protocole. Il n'a pas encore été essayé avec Claude Code, Codex ni Antigravity eux-mêmes : les configurations ci-dessous viennent de leur documentation officielle.
+**État au 2 décembre 2026.** Le serveur est testé avec le client officiel du SDK MCP (dans les deux générations du protocole) et essayé en conditions réelles avec Antigravity et Codex. Il n'a pas encore été essayé avec Claude Code lui-même : la configuration ci-dessous vient de sa documentation officielle.
 
 ## Ce que l'agent peut faire
 
 Exemples de demandes :
 
-- « Rédige l'avis de la lampe de bureau à partir de mes points forts et faibles, et enregistre-le. »
+- « Rédige l'avis de la lampe de bureau à partir de mes notes, points forts/faibles et photos, puis enregistre-le. »
 - « Quels avis me reste-t-il à faire ? »
 - « Fais-moi le résumé de mes commandes Vine d'octobre : nombre, valeur totale, avis validés. »
 
 | Outil | Portée du jeton | Rôle |
 | --- | --- | --- |
 | `search_items` | `read` ou `write` | Liste les articles, du plus récent au plus ancien, avec filtres (texte du titre ou ASIN, statut, avis à faire, devenir). Une ligne courte par article, 20 par page, 50 au plus |
-| `get_item` | `read` ou `write` | Fiche complète d'un article : données Amazon, statut, note, points forts et faibles, brouillon d'avis, devenir |
+| `get_item` | `read` ou `write` | Fiche complète d'un article : données Amazon, statut, note, points forts et faibles, brouillon d'avis, devenir et nombre de photos |
+| `get_item_photos` | `read` ou `write` | Photos JPEG enregistrées pour un article, dans l'ordre d'ajout, au format image MCP (4 par appel par défaut, 10 au plus, paginées par `offset` / `nextOffset` dans la limite de taille par réponse) |
 | `get_summary` | `read` ou `write` | Chiffres calculés par le serveur, sur tout le foyer ou entre deux dates de commande : articles par statut et par devenir, avis à faire, somme des prix affichés par Amazon, total des reventes, statistiques du compte Vine |
 | `save_review` | `write` seulement | Enregistre le brouillon d'avis, la note ou les points forts et faibles d'un article. Seuls les champs fournis changent ; l'ancienne valeur est renvoyée à l'agent, de quoi revenir en arrière |
 
-Ce qu'un agent ne peut pas faire, quel que soit son jeton : supprimer ou créer un article, changer un statut ou un devenir, lire ou envoyer une photo, toucher aux comptes et aux jetons. Avec un jeton `read`, `save_review` n'existe pas : il n'est ni listé ni appelable.
+Ce qu'un agent ne peut pas faire, quel que soit son jeton : supprimer ou créer un article, changer un statut ou un devenir, envoyer ou supprimer une photo, toucher aux comptes et aux jetons. Avec un jeton `read`, `save_review` n'existe pas : il n'est ni listé ni appelable.
 
 La somme des prix additionne les montants tels qu'Amazon les affiche, sans conversion : elle n'a de sens que si tous les articles sont dans la même devise.
 
@@ -94,7 +95,7 @@ Dans `~/.gemini/config/mcp_config.json` (toutes les fenêtres) :
 }
 ```
 
-Dans l'IDE : `…` en haut du panneau de l'agent, **MCP Servers**, **Manage MCP Servers**, **View raw config**. La documentation d'Antigravity ne montre que des valeurs écrites en clair dans `headers`. Antigravity lit aussi un fichier par projet, `.agents/mcp_config.json` : ne pas y mettre de jeton si le dossier `.agents/` est suivi par Git.
+Dans l'application Antigravity : **Customizations → Installed → MCP Servers** ; dans l'IDE : `…` en haut du panneau de l'agent, **MCP Servers**, **Manage MCP Servers**, **View raw config**. La documentation d'Antigravity ne montre que des valeurs écrites en clair dans `headers`. Antigravity lit aussi un fichier par projet, `.agents/mcp_config.json` : ne pas y mettre de jeton si le dossier `.agents/` est suivi par Git.
 
 ## En cas de problème
 
@@ -109,10 +110,10 @@ Dans l'IDE : `…` en haut du panneau de l'agent, **MCP Servers**, **Manage MCP 
 
 ## Sécurité
 
-- Les titres des articles viennent d'Amazon. Un titre pourrait contenir un texte rédigé comme une consigne pour l'agent : c'est pourquoi les outils se limitent à la lecture et à la rédaction d'avis, et que le serveur le rappelle à l'agent à la connexion.
+- Les titres des articles viennent d'Amazon, et une photo peut contenir du texte visible (emballage, étiquette). Un titre ou une image pourrait contenir un texte rédigé comme une consigne pour l'agent : c'est pourquoi les outils se limitent à la lecture et à la rédaction d'avis, et que le serveur le rappelle à l'agent à la connexion.
 - `save_review` remplace le texte existant, et le serveur le déclare aux agents comme un outil qui modifie des données. Si l'agent propose de confirmer chaque appel d'outil, garder cette confirmation pour celui-ci.
 - Le serveur ne transmet ni le jeton ni les cookies au code du protocole, et ne renvoie jamais de détail interne à un agent.
 
 ## Protocole
 
-Transport Streamable HTTP, sans session, réponses JSON. Le serveur utilise le SDK officiel `@modelcontextprotocol/server` (version 2.4.0), seule dépendance npm du serveur à l'exécution, qui sert les deux générations du protocole : la poignée de main `initialize` des révisions 2025, et les requêtes autonomes de la révision 2026-07-28. Le code est dans `backend/src/mcp.js`.
+Transport Streamable HTTP, sans session (réponses `text/event-stream`). Le serveur utilise le SDK officiel `@modelcontextprotocol/server` (version 2.4.0), seule dépendance npm du serveur à l'exécution, qui sert les deux générations du protocole : la poignée de main `initialize` des révisions 2025, et les requêtes autonomes de la révision 2026-07-28. Le code est dans `backend/src/mcp.js`.

@@ -141,17 +141,24 @@ async function install() {
   await anonymous.arrayBuffer();
   done(`extension ${offered.version} proposée en téléchargement aux membres`);
 
-  // --- Agents IA : le serveur MCP répond avec un jeton de lecture ---
+  // --- Agents IA : le serveur MCP répond avec un jeton de lecture (et renvoie la photo) ---
   const agent = (await call('POST', '/v1/tokens', { token: session, body: { name: 'Agent (essai)', scope: 'read' } })).token.token;
+  const mcpHeaders = { Authorization: `Bearer ${agent}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
   const handshake = await fetch(`${base}/mcp`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${agent}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    method: 'POST', headers: mcpHeaders,
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'essai-installation', version: '1' } } }),
   });
   const answer = await handshake.text();
   assert.equal(handshake.status, 200, `MCP : HTTP ${handshake.status} (${answer.slice(0, 200)})`);
   assert.match(answer, /"serverInfo"/);
-  done('serveur MCP joignable avec un jeton d’agent');
+  const photoCall = await fetch(`${base}/mcp`, {
+    method: 'POST', headers: mcpHeaders,
+    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_item_photos', arguments: { asin: ASIN } } }),
+  });
+  const photoAnswer = await photoCall.text();
+  assert.equal(photoCall.status, 200, `MCP get_item_photos : HTTP ${photoCall.status}`);
+  assert.ok(photoAnswer.includes(Buffer.from(PHOTO).toString('base64')), 'MCP get_item_photos doit renvoyer la photo JPEG en base64');
+  done('serveur MCP joignable avec un jeton d’agent (photo relue par get_item_photos)');
 }
 
 async function verify() {

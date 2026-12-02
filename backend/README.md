@@ -141,7 +141,8 @@ Chaque article porte `photos` (`[{id, sizeBytes, createdAt}]`, de la plus ancien
 | Outil | Portée | Rôle |
 | --- | --- | --- |
 | `search_items` | `read` | Liste filtrée et paginée, une ligne courte par article |
-| `get_item` | `read` | Fiche complète d'un article |
+| `get_item` | `read` | Fiche complète d'un article (et nombre de photos) |
+| `get_item_photos` | `read` | Photos JPEG d'un article au format image MCP, paginées |
 | `get_summary` | `read` | Chiffres du foyer, sur toute la période ou entre deux dates de commande |
 | `save_review` | `write` | Brouillon d'avis, note, points forts et faibles ; renvoie l'ancienne valeur |
 

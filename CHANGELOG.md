@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.2.0
+
+- **Serveur MCP, photos des articles** : nouvel outil `get_item_photos` (en lecture seule, portée `read` ou `write`) qui transmet à l'agent IA les photos JPEG enregistrées pour un article, dans leur ordre d'ajout, au format image natif MCP (4 par appel par défaut, jusqu'à 10, avec pagination `offset` / `nextOffset` dans la limite de taille par réponse). L'agent peut ainsi observer les photos du test en plus de vos notes et points forts/faibles pour rédiger l'avis.
+
 ## 2.1.2
 
 - Aucun changement : version publiée pour vérifier, sur une vraie mise à jour, que l'extension garde ses réglages.
