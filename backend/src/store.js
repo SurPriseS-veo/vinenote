@@ -139,7 +139,7 @@ export class Store {
   }
 
   /** Page d'articles du plus récent au plus ancien ; `nextCursor` est nul à la dernière page. */
-  listItems({ status, pendingOnly = false, aiReviewRequestedOnly = false, disposition, search, limit = 50, cursor, updatedSince } = {}) {
+  listItems({ status, pendingOnly = false, aiReviewRequestedOnly = false, aiReviewReadyOnly = false, disposition, search, limit = 50, cursor, updatedSince } = {}) {
     const where = [];
     const params = [];
     // Borne incluse : le repère est la date de la dernière écriture, et une autre écriture
@@ -148,6 +148,7 @@ export class Store {
     if (status) { where.push('status = ?'); params.push(status); }
     if (pendingOnly) { where.push(`status IN (${AWAITING_REVIEW.map(() => '?').join(', ')})`); params.push(...AWAITING_REVIEW); }
     if (aiReviewRequestedOnly) where.push('ai_review_requested_at IS NOT NULL');
+    if (aiReviewReadyOnly) where.push("trim(ai_review) != '' AND status NOT IN ('reviewed', 'validated')");
     if (disposition) { where.push('disposition = ?'); params.push(disposition); }
     if (search) {
       // Titre contenant le texte (sans tenir compte de la casse ASCII) ou ASIN exact.
@@ -187,6 +188,18 @@ export class Store {
       counts.total += count;
     }
     return counts;
+  }
+
+  /** Compteurs de la file d'avis IA : en attente de rédaction, et prêts à poster sur Amazon. */
+  countAiReviews() {
+    return {
+      ...this.#db.prepare(`
+        SELECT
+          COALESCE(SUM(CASE WHEN ai_review_requested_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS aiReviewRequested,
+          COALESCE(SUM(CASE WHEN trim(ai_review) != '' AND status NOT IN ('reviewed', 'validated') THEN 1 ELSE 0 END), 0) AS aiReviewReady
+        FROM items
+      `).get(),
+    };
   }
 
   /**

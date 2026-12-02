@@ -11,8 +11,9 @@ import 'app_forms.dart';
 class AiReviewSection extends StatefulWidget {
   final VineItem item;
   final Future<VineItem> Function({bool? requested, String? prompt, String? aiReview})? onUpdate;
+  final Future<VineItem> Function()? onMarkPosted;
 
-  const AiReviewSection({super.key, required this.item, this.onUpdate});
+  const AiReviewSection({super.key, required this.item, this.onUpdate, this.onMarkPosted});
 
   @override
   State<AiReviewSection> createState() => _AiReviewSectionState();
@@ -104,11 +105,41 @@ class _AiReviewSectionState extends State<AiReviewSection> {
     }
   }
 
+  Future<void> _markPosted() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final mark = widget.onMarkPosted;
+      if (mark != null) {
+        await mark();
+      } else {
+        await ItemsService().updateItemStatus(widget.item.asin, VineStatus.reviewed);
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Article marqué comme posté (Avis rédigé).'),
+          backgroundColor: _emerald,
+          duration: Duration(seconds: 2),
+        ));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(describeError(error)),
+          backgroundColor: Colors.redAccent,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
     final pending = item.hasAiReviewRequest;
     final ready = item.hasAiReview;
+    final alreadyPosted = item.status == VineStatus.reviewed || item.status == VineStatus.validated;
     final promptChanged = _promptController.text != item.aiReviewPrompt;
     final borderColor = pending
         ? _amber.withValues(alpha: 0.55)
@@ -148,14 +179,21 @@ class _AiReviewSectionState extends State<AiReviewSection> {
                   icon: Icons.schedule_rounded,
                   label: 'En attente de l’IA',
                 )
-              else if (ready)
+              else if (ready) ...[
                 _statusPill(
                   color: _emerald,
                   icon: Icons.check_circle_outline_rounded,
                   label: item.aiReviewUpdatedAt == null
                       ? 'Avis IA prêt'
                       : 'Avis IA prêt · ${_stamp.format(item.aiReviewUpdatedAt!)}',
-                )
+                ),
+                if (alreadyPosted)
+                  _statusPill(
+                    color: const Color(0xFF38BDF8),
+                    icon: Icons.task_alt_rounded,
+                    label: item.status == VineStatus.validated ? 'Avis validé' : 'Avis posté',
+                  ),
+              ]
               else
                 const Text(
                   'Séparé de vos notes personnelles',
@@ -275,6 +313,18 @@ class _AiReviewSectionState extends State<AiReviewSection> {
                   style: FilledButton.styleFrom(
                     backgroundColor: _copied ? const Color(0xFF059669) : _emerald,
                     foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              if (ready && !alreadyPosted)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _markPosted,
+                  icon: const Icon(Icons.task_alt_rounded, size: 18),
+                  label: const Text('Marquer comme posté'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF34D399),
+                    side: const BorderSide(color: _emerald),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),

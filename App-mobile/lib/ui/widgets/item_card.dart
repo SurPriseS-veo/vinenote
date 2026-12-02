@@ -187,7 +187,7 @@ class ItemCard extends StatelessWidget {
                               ],
                             ),
                           )
-                        else if (item.hasAiReview)
+                        else if (item.isAiReviewReadyToPost)
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(

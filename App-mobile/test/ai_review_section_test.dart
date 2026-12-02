@@ -5,6 +5,7 @@ import 'package:vine_app/ui/widgets/ai_review_section.dart';
 import 'package:vine_app/ui/widgets/item_card.dart';
 
 VineItem _item({
+  VineStatus status = VineStatus.received,
   String aiReview = '',
   DateTime? aiReviewRequestedAt,
   String aiReviewPrompt = '',
@@ -17,7 +18,7 @@ VineItem _item({
     title: 'Veste légère',
     imageUrl: '',
     orderDate: now,
-    status: VineStatus.received,
+    status: status,
     aiReview: aiReview,
     aiReviewRequestedAt: aiReviewRequestedAt,
     aiReviewPrompt: aiReviewPrompt,
@@ -28,8 +29,9 @@ VineItem _item({
 }
 
 void main() {
-  testWidgets('AiReviewSection sends request with optional prompt and cancels when pending', (tester) async {
+  testWidgets('AiReviewSection sends request with optional prompt, cancels and marks as posted', (tester) async {
     ({bool? requested, String? prompt, String? aiReview})? lastCall;
+    var markedPosted = false;
     var item = _item();
 
     Future<void> pump(VineItem current) => tester.pumpWidget(
@@ -41,6 +43,10 @@ void main() {
               onUpdate: ({requested, prompt, aiReview}) async {
                 lastCall = (requested: requested, prompt: prompt, aiReview: aiReview);
                 return current;
+              },
+              onMarkPosted: () async {
+                markedPosted = true;
+                return current.copyWith(status: VineStatus.reviewed);
               },
             ),
           ),
@@ -67,8 +73,17 @@ void main() {
     await pump(item);
     expect(find.textContaining('Avis IA prêt'), findsOneWidget);
     expect(find.text('Copier l’avis IA'), findsOneWidget);
+    expect(find.text('Marquer comme posté'), findsOneWidget);
     expect(find.text('Redemander à l’IA'), findsOneWidget);
     expect(find.text('Très belle veste légère et agréable.'), findsOneWidget);
+
+    await tester.tap(find.text('Marquer comme posté'));
+    await tester.pumpAndSettle();
+    expect(markedPosted, isTrue);
+
+    await pump(item.copyWith(status: VineStatus.reviewed));
+    expect(find.text('Marquer comme posté'), findsNothing);
+    expect(find.text('Avis posté'), findsOneWidget);
   });
 
   testWidgets('ItemCard displays pending and ready AI badges', (tester) async {

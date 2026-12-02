@@ -154,6 +154,7 @@ class VineItem {
   bool get photosPurged => photosPurgedAt != null;
   bool get hasAiReviewRequest => aiReviewRequestedAt != null;
   bool get hasAiReview => aiReview.trim().isNotEmpty;
+  bool get isAiReviewReadyToPost => hasAiReview && status != VineStatus.reviewed && status != VineStatus.validated;
   bool get isSold => disposition == ProductDisposition.sold;
   bool get isDonated => disposition == ProductDisposition.donated;
   bool get isKept => disposition == ProductDisposition.kept;

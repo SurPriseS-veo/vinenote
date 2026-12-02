@@ -110,8 +110,8 @@ Corps et réponses en JSON. Session requise sauf mention contraire ; « admin »
 | DELETE `/v1/tokens/{id}` | Révocation |
 | GET `/v1/household` | `{name, aiReviewPrompt, accountStats}` |
 | PATCH `/v1/household` | Admin. `{name?, aiReviewPrompt?}` |
-| GET `/v1/items` | `?status=&pendingOnly=true&aiReviewRequestedOnly=true&disposition=&search=&limit=&cursor=&updatedSince=` → `{items, nextCursor}`, du plus récent au plus ancien ; 50 par page, 200 au plus |
-| GET `/v1/items/counts` | `{total, ordered, received, testing, reviewed, validated, updatedAt}` ; `updatedAt` est la date de la dernière écriture d'un article |
+| GET `/v1/items` | `?status=&pendingOnly=true&aiReviewRequestedOnly=true&aiReviewReadyOnly=true&disposition=&search=&limit=&cursor=&updatedSince=` → `{items, nextCursor}`, du plus récent au plus ancien ; 50 par page, 200 au plus |
+| GET `/v1/items/counts` | `{total, ordered, received, testing, reviewed, validated, aiReviewRequested, aiReviewReady, updatedAt}` ; `updatedAt` est la date de la dernière écriture d'un article |
 | GET `/v1/items/{asin}` | Un article |
 | PATCH `/v1/items/{asin}/review` | `{reviewDraft?, aiReview?, rating?, pros?, cons?}` : seuls les champs fournis changent |
 | PATCH `/v1/items/{asin}/ai-review` | `{requested?, prompt?, aiReview?}` : demande d'avis IA (file d'attente), consigne ponctuelle ou retouche du texte généré |

@@ -230,7 +230,7 @@ test('items for the application: pages, filters, counts and member edits', async
   assert.deepEqual([sold.disposition, sold.resalePrice, sold.resalePlatform], ['sold', 8, 'Vinted']);
 
   const counts = (await admin('GET', '/v1/items/counts')).body;
-  assert.deepEqual(counts, { total: 3, ordered: 1, received: 1, testing: 0, reviewed: 0, validated: 1, updatedAt: counts.updatedAt });
+  assert.deepEqual(counts, { total: 3, ordered: 1, received: 1, testing: 0, reviewed: 0, validated: 1, aiReviewRequested: 0, aiReviewReady: 0, updatedAt: counts.updatedAt });
   // Repère de changement : il avance à chaque écriture d'un article, d'où qu'elle vienne.
   assert.equal(counts.updatedAt, store.lastChange());
   await new Promise(resolve => setTimeout(resolve, 5));
@@ -510,6 +510,13 @@ test('AI review queue: member requests, cancels, filters and edits AI review', a
   assert.equal(saved.status, 200);
   assert.equal(saved.body.aiReview, 'Avis généré.');
   assert.ok(saved.body.aiReviewUpdatedAt);
+
+  // Onglet « Avis IA prêts » : présent tant que l'article n'est ni « Avis rédigé » ni « Validé ».
+  assert.deepEqual((await admin('GET', '/v1/items?aiReviewReadyOnly=true')).body.items.map(item => item.asin), ['B000000001']);
+  assert.equal((await admin('GET', '/v1/items/counts')).body.aiReviewReady, 1);
+  assert.equal((await admin('PATCH', '/v1/items/B000000001/status', { status: 'reviewed' })).status, 200);
+  assert.deepEqual((await admin('GET', '/v1/items?aiReviewReadyOnly=true')).body.items, []);
+  assert.equal((await admin('GET', '/v1/items/counts')).body.aiReviewReady, 0);
 
   const cancelled = await admin('PATCH', '/v1/items/B000000001/ai-review', { requested: false });
   assert.equal(cancelled.status, 200);

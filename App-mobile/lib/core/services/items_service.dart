@@ -18,11 +18,13 @@ class ItemMutation {
 /// Compteurs du foyer, et repère de la dernière écriture d'un article.
 class StatusCounts {
   final Map<VineStatus?, int> counts;
+  final int aiReviewReady;
+  final int aiReviewRequested;
 
   /// Date serveur de la dernière écriture ; elle change dès qu'un article est
   /// importé ou modifié, d'où que cela vienne.
   final String? marker;
-  const StatusCounts(this.counts, this.marker);
+  const StatusCounts(this.counts, this.marker, {this.aiReviewReady = 0, this.aiReviewRequested = 0});
 }
 
 /// Une page d'articles rendue par le serveur.
@@ -44,12 +46,18 @@ class ItemsService implements ItemsSource {
   ItemsFeed openItems({
     VineStatus? filterStatus,
     bool pendingOnly = false,
+    bool aiReviewReadyOnly = false,
     ProductDisposition? disposition,
     int pageSize = 150,
   }) {
     return ItemsFeed(
       this,
-      ItemsQuery(status: filterStatus, pendingOnly: pendingOnly, disposition: disposition),
+      ItemsQuery(
+        status: filterStatus,
+        pendingOnly: pendingOnly,
+        aiReviewReadyOnly: aiReviewReadyOnly,
+        disposition: disposition,
+      ),
       pageSize.clamp(1, 150),
     );
   }
@@ -87,10 +95,15 @@ class ItemsService implements ItemsSource {
   @override
   Future<StatusCounts> getStatusCounts() async {
     final data = await _api.get('/v1/items/counts') as Map<String, dynamic>;
-    return StatusCounts({
-      null: (data['total'] as num?)?.toInt() ?? 0,
-      for (final status in VineStatus.values) status: (data[status.name] as num?)?.toInt() ?? 0,
-    }, data['updatedAt'] as String?);
+    return StatusCounts(
+      {
+        null: (data['total'] as num?)?.toInt() ?? 0,
+        for (final status in VineStatus.values) status: (data[status.name] as num?)?.toInt() ?? 0,
+      },
+      data['updatedAt'] as String?,
+      aiReviewReady: (data['aiReviewReady'] as num?)?.toInt() ?? 0,
+      aiReviewRequested: (data['aiReviewRequested'] as num?)?.toInt() ?? 0,
+    );
   }
 
   Future<Household> getHousehold() async =>
@@ -146,7 +159,7 @@ class ItemsService implements ItemsSource {
       'requested': ?requested,
       'prompt': ?prompt,
       'aiReview': ?aiReview,
-    }));
+    }), affectsCounts: true);
   }
 
   /// Diffuse un article modifié ailleurs que par ce service (envoi ou retrait d'une photo).

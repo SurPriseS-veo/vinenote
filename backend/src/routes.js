@@ -183,7 +183,7 @@ export function buildRoutes({ store, accounts, photos, mcp, extension }) {
     { method: 'GET', path: /^\/v1\/items$/, access: 'member', query: true,
       handle: ({ url }) => store.listItems(validateItemQuery(url.searchParams)) },
     // `updatedAt` : date de la dernière écriture d'un article. L'application relit ses listes quand elle change.
-    { method: 'GET', path: /^\/v1\/items\/counts$/, access: 'member', handle: () => ({ ...store.countByStatus(), updatedAt: store.lastChange() }) },
+    { method: 'GET', path: /^\/v1\/items\/counts$/, access: 'member', handle: () => ({ ...store.countByStatus(), ...store.countAiReviews(), updatedAt: store.lastChange() }) },
     { method: 'GET', path: asin(''), access: 'member', handle: ({ params: [id] }) => {
       const item = store.getItem(id);
       if (!item) throw new ApiError(404, 'Article introuvable.');

@@ -136,7 +136,7 @@ export function validateStats(body) {
 
 // --- Liste des articles (paramètres d'URL) ---
 export function validateItemQuery(params) {
-  if ([...params.keys()].some(name => !['status','pendingOnly','aiReviewRequestedOnly','disposition','search','limit','cursor','updatedSince'].includes(name))) fail('Paramètres non autorisés.');
+  if ([...params.keys()].some(name => !['status','pendingOnly','aiReviewRequestedOnly','aiReviewReadyOnly','disposition','search','limit','cursor','updatedSince'].includes(name))) fail('Paramètres non autorisés.');
   const query = {};
   // Articles écrits à cette date ou après : sert à l'application pour ne relire que ce qui a changé.
   if (params.has('updatedSince')) {
@@ -151,6 +151,10 @@ export function validateItemQuery(params) {
   if (params.has('aiReviewRequestedOnly')) {
     if (!['true','false'].includes(params.get('aiReviewRequestedOnly'))) fail('Paramètre aiReviewRequestedOnly invalide.');
     query.aiReviewRequestedOnly = params.get('aiReviewRequestedOnly') === 'true';
+  }
+  if (params.has('aiReviewReadyOnly')) {
+    if (!['true','false'].includes(params.get('aiReviewReadyOnly'))) fail('Paramètre aiReviewReadyOnly invalide.');
+    query.aiReviewReadyOnly = params.get('aiReviewReadyOnly') === 'true';
   }
   if (params.has('disposition')) {
     if (!DISPOSITIONS.includes(params.get('disposition'))) fail('Devenir invalide.');

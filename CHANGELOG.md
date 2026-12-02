@@ -1,5 +1,10 @@
 # Journal des changements
 
+## 2.4.0
+
+- **Onglet « Avis IA prêts »** : nouveau filtre dédié dans la barre d'onglets (et le menu mobile) avec son compteur en direct, listant tous les articles dont l'avis IA est prêt et pas encore posté sur Amazon.
+- **Bouton « Marquer comme posté »** : disponible directement dans le bloc *Avis rédigé par l'IA* ; il passe l'article en statut *Avis rédigé* et le retire automatiquement de l'onglet *Avis IA prêts* (un badge *Avis posté* ou *Avis validé* confirme ensuite l'état sur la fiche).
+
 ## 2.3.1
 
 - **Photos sur le navigateur (PWA)** : autorise `blob:` dans la directive `connect-src` de la politique de sécurité du serveur afin que l'ajout d'une photo depuis le navigateur ne soit plus bloqué (*Could not load Blob from its URL*).

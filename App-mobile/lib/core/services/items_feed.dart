@@ -8,20 +8,28 @@ import 'items_service.dart';
 class ItemsQuery {
   final VineStatus? status;
   final bool pendingOnly;
+  final bool aiReviewReadyOnly;
   final ProductDisposition? disposition;
-  const ItemsQuery({this.status, this.pendingOnly = false, this.disposition});
+  const ItemsQuery({
+    this.status,
+    this.pendingOnly = false,
+    this.aiReviewReadyOnly = false,
+    this.disposition,
+  });
 
   static const all = ItemsQuery();
 
   Map<String, String> toParams() => {
     'status': ?status?.name,
     if (pendingOnly) 'pendingOnly': 'true',
+    if (aiReviewReadyOnly) 'aiReviewReadyOnly': 'true',
     'disposition': ?disposition?.name,
   };
 
   bool matches(VineItem item) =>
       (status == null || item.status == status) &&
       (!pendingOnly || item.status.awaitsReview) &&
+      (!aiReviewReadyOnly || item.isAiReviewReadyToPost) &&
       (disposition == null || item.disposition == disposition);
 }
 

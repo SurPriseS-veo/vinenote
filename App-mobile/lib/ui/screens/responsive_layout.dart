@@ -50,6 +50,7 @@ enum PricePeriod {
 enum VineFilter {
   all,
   pendingReview,
+  aiReviewReady,
   ordered,
   received,
   testing,
@@ -64,6 +65,8 @@ enum VineFilter {
         return 'Tous';
       case VineFilter.pendingReview:
         return 'Avis à faire';
+      case VineFilter.aiReviewReady:
+        return 'Avis IA prêts';
       case VineFilter.ordered:
         return 'Commandé';
       case VineFilter.received:
@@ -130,6 +133,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
   bool _loadingPages = false;
   String? _countsError;
   Map<VineStatus?, int> _statusCounts = {};
+  int _aiReviewReadyCount = 0;
   Stream<List<VineItem>>? _itemsStream;
   bool _isRefreshing = false;
 
@@ -189,6 +193,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
       _serverMarker = counts.marker;
       setState(() {
         _statusCounts = counts.counts;
+        _aiReviewReadyCount = counts.aiReviewReady;
         _countsError = null;
       });
       // Un import de l'extension peut aussi avoir relevé le statut du compte Vine.
@@ -226,6 +231,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     if (oldWidget.user.id != widget.user.id) {
       _household = null;
       _statusCounts = {};
+      _aiReviewReadyCount = 0;
       _selectedItemId = null;
       _countsTimer?.cancel();
       _updateItemsStream(reset: true);
@@ -304,6 +310,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     _feed = _feeds.activate(_selectedFilter, () => _itemsService.openItems(
       filterStatus: _selectedFilter.status,
       pendingOnly: _selectedFilter == VineFilter.pendingReview,
+      aiReviewReadyOnly: _selectedFilter == VineFilter.aiReviewReady,
       pageSize: _currentLimit,
       disposition: _selectedFilter == VineFilter.sold
           ? ProductDisposition.sold
@@ -337,6 +344,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
       if (mounted) {
         setState(() {
           _statusCounts = counts.counts;
+          _aiReviewReadyCount = counts.aiReviewReady;
           _countsError = null;
         });
       }
@@ -370,6 +378,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
 
   void _showMobileFilters() {
     const filters = <(VineFilter, String, IconData)>[
+      (VineFilter.aiReviewReady, 'Avis IA prêts', Icons.auto_awesome_rounded),
       (VineFilter.ordered, 'Commandé', Icons.shopping_bag_outlined),
       (VineFilter.received, 'Reçu', Icons.inventory_2_outlined),
       (VineFilter.testing, 'En test', Icons.science_outlined),
@@ -539,6 +548,9 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
         case VineFilter.pendingReview:
           // "Avis à faire" : articles sans avis envoyé, comme la liste Amazon pending_review
           matchesFilter = item.status.awaitsReview;
+          break;
+        case VineFilter.aiReviewReady:
+          matchesFilter = item.isAiReviewReadyToPost;
           break;
         case VineFilter.ordered:
           matchesFilter = item.status == VineStatus.ordered;
@@ -1229,6 +1241,12 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                     "Avis à faire ($pendingCount)",
                     isHighlight: true,
                     icon: Icons.edit_note_rounded,
+                  ),
+                  _buildFilterChip(
+                    VineFilter.aiReviewReady,
+                    "Avis IA prêts ($_aiReviewReadyCount)",
+                    icon: Icons.auto_awesome_rounded,
+                    customColor: const Color(0xFF8B5CF6),
                   ),
                   _buildFilterChip(
                     VineFilter.ordered,
@@ -2756,6 +2774,9 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
             (_statusCounts[VineStatus.testing] ??
                 items.where((it) => it.status == VineStatus.testing).length);
         break;
+      case VineFilter.aiReviewReady:
+        totalForFilter = _aiReviewReadyCount > 0 ? _aiReviewReadyCount : items.length;
+        break;
       case VineFilter.ordered:
         final ordered = _statusCounts[VineStatus.ordered];
         if (ordered != null) {
@@ -2800,6 +2821,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     if (items.isEmpty) {
       final hasLoadedPartial = _feed?.hasMore ?? false;
       final isPending = _selectedFilter == VineFilter.pendingReview;
+      final isAiReady = _selectedFilter == VineFilter.aiReviewReady;
       final isSold = _selectedFilter == VineFilter.sold;
       final isDonated = _selectedFilter == VineFilter.donated;
 
@@ -2815,6 +2837,12 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
         emptyTitle = "Félicitations ! Aucun avis à rédiger";
         emptySubtitle =
             "Tous vos articles ont reçu un avis sur Amazon Vine. Les avis en attente d'approbation sont dans « Avis rédigé ».";
+      } else if (isAiReady) {
+        emptyIcon = Icons.auto_awesome_rounded;
+        emptyColor = const Color(0xFF8B5CF6);
+        emptyTitle = "Aucun avis IA en attente de publication";
+        emptySubtitle =
+            "Les avis rédigés par l’IA apparaissent ici tant que vous ne les avez pas marqués comme postés sur Amazon.";
       } else if (isSold) {
         emptyIcon = Icons.sell_rounded;
         emptyColor = const Color(0xFF8B5CF6);
