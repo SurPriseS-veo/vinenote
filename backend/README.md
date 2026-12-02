@@ -108,12 +108,13 @@ Corps et réponses en JSON. Session requise sauf mention contraire ; « admin »
 | PATCH, DELETE `/v1/users/{id}` | Admin. `{displayName?, role?, password?}` ; suppression (pas de soi-même) |
 | GET, POST `/v1/tokens` | Ses jetons (tous pour l'administrateur) ; création `{name, scope}` → jeton affiché une fois |
 | DELETE `/v1/tokens/{id}` | Révocation |
-| GET `/v1/household` | `{name, accountStats}` |
-| PATCH `/v1/household` | Admin. `{name}` |
-| GET `/v1/items` | `?status=&pendingOnly=true&disposition=&search=&limit=&cursor=&updatedSince=` → `{items, nextCursor}`, du plus récent au plus ancien ; 50 par page, 200 au plus |
+| GET `/v1/household` | `{name, aiReviewPrompt, accountStats}` |
+| PATCH `/v1/household` | Admin. `{name?, aiReviewPrompt?}` |
+| GET `/v1/items` | `?status=&pendingOnly=true&aiReviewRequestedOnly=true&disposition=&search=&limit=&cursor=&updatedSince=` → `{items, nextCursor}`, du plus récent au plus ancien ; 50 par page, 200 au plus |
 | GET `/v1/items/counts` | `{total, ordered, received, testing, reviewed, validated, updatedAt}` ; `updatedAt` est la date de la dernière écriture d'un article |
 | GET `/v1/items/{asin}` | Un article |
-| PATCH `/v1/items/{asin}/review` | `{reviewDraft?, rating?, pros?, cons?}` : seuls les champs fournis changent |
+| PATCH `/v1/items/{asin}/review` | `{reviewDraft?, aiReview?, rating?, pros?, cons?}` : seuls les champs fournis changent |
+| PATCH `/v1/items/{asin}/ai-review` | `{requested?, prompt?, aiReview?}` : demande d'avis IA (file d'attente), consigne ponctuelle ou retouche du texte généré |
 | PATCH `/v1/items/{asin}/status` | `{status}` ; la première validation fixe `validatedAt` |
 | PATCH `/v1/items/{asin}/disposition` | `{disposition, resalePrice?, resalePlatform?, dispositionDate?, dispositionRecipient?}` : remplace l'ensemble |
 | POST `/v1/items/{asin}/photos` | Corps : le fichier, avec `Content-Type: image/jpeg` → l'article et ses photos |

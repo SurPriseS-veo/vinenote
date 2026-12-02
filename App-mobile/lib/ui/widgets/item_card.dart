@@ -162,6 +162,56 @@ class ItemCard extends StatelessWidget {
                             ),
                           ),
 
+                        // Badge Avis IA (en attente ou prêt)
+                        if (item.hasAiReviewRequest)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.5), width: 0.8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.schedule_rounded, size: 10, color: Color(0xFFFBBF24)),
+                                SizedBox(width: 3),
+                                Text(
+                                  'IA en attente',
+                                  style: TextStyle(
+                                    color: Color(0xFFFBBF24),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (item.hasAiReview)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF8B5CF6).withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: const Color(0xFF8B5CF6).withValues(alpha: 0.55), width: 0.8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.auto_awesome_rounded, size: 10, color: Color(0xFFA78BFA)),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Avis IA prêt',
+                                  style: TextStyle(
+                                    color: Color(0xFFA78BFA),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
                         // Badge Revente (si vendu)
                         if (item.isSold)
                           Container(

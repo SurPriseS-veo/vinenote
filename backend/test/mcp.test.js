@@ -86,7 +86,8 @@ for (const [label, negotiation, version] of eras) {
     assert.equal(all.nextCursor, null);
     assert.deepEqual(all.items[2], {
       asin: 'B000000001', title: 'Lampe de bureau LED', orderDate: '2026-10-05', price: '19,99 €', status: 'received',
-      reviewStatusText: '', rating: 3, hasDraft: true, pros: 1, cons: 0, photos: 2, disposition: 'kept',
+      reviewStatusText: '', rating: 3, hasDraft: true, aiReviewRequested: false, hasAiReview: false,
+      pros: 1, cons: 0, photos: 2, disposition: 'kept',
     });
     const asins = async args => (await call(reader, 'search_items', args)).items.map(item => item.asin);
     assert.deepEqual(await asins({ pendingOnly: true }), ['B000000001']);
@@ -265,6 +266,33 @@ test('MCP photos: enforces response byte budget and tolerates missing files with
   assert.equal(partial.content[1].data, JPEG_B.toString('base64'));
   assert.doesNotMatch(JSON.stringify(partial), /vinenote-mcp-/);
   assert.deepEqual(logged, [['VineNote MCP: missing photo file', { code: 'ENOENT' }]]);
+});
+
+test('MCP AI review queue: filters requested items, exposes prompts and saves aiReview without overwriting user notes', async t => {
+  const { store, accounts, connect } = await start(t);
+  store.updateHousehold({ aiReviewPrompt: 'Ton naturel, 3 paragraphes courts.' });
+  store.updateAiReview('B000000001', { requested: true, prompt: 'Préciser que le câble est un peu court.' }, T0);
+  const writer = await connect(accounts.createToken({ name: 'Antigravity', scope: 'write' }).token);
+
+  const queued = await call(writer, 'search_items', { aiReviewRequestedOnly: true });
+  assert.deepEqual(queued.items.map(item => [item.asin, item.aiReviewRequested, item.hasAiReview]), [['B000000001', true, false]]);
+
+  const item = await call(writer, 'get_item', { asin: 'B000000001' });
+  assert.equal(item.householdAiPrompt, 'Ton naturel, 3 paragraphes courts.');
+  assert.equal(item.aiReviewPrompt, 'Préciser que le câble est un peu court.');
+  assert.ok(item.aiReviewRequestedAt);
+
+  const saved = await call(writer, 'save_review', { asin: 'B000000001', aiReview: 'Avis rédigé par l’IA à partir des notes.' });
+  assert.deepEqual(saved.saved, { aiReview: 'Avis rédigé par l’IA à partir des notes.' });
+  assert.deepEqual(saved.previous, { aiReview: '' });
+
+  // Les notes brutes de l'utilisateur restent intactes, et la demande sort de la file.
+  const after = store.getItem('B000000001');
+  assert.equal(after.reviewDraft, 'Ancien brouillon');
+  assert.equal(after.aiReview, 'Avis rédigé par l’IA à partir des notes.');
+  assert.equal(after.aiReviewRequestedAt, null);
+  assert.ok(after.aiReviewUpdatedAt);
+  assert.deepEqual((await call(writer, 'search_items', { aiReviewRequestedOnly: true })).items, []);
 });
 
 test('prices shown by Amazon are read as amounts', () => {

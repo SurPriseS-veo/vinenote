@@ -83,6 +83,10 @@ class VineItem {
   final List<String> pros;
   final List<String> cons;
   final String reviewDraft;
+  final String aiReview;
+  final DateTime? aiReviewRequestedAt;
+  final String aiReviewPrompt;
+  final DateTime? aiReviewUpdatedAt;
 
   /// Identifiants des photos enregistrées sur le serveur, de la plus ancienne à la plus récente.
   final List<String> photoIds;
@@ -114,6 +118,10 @@ class VineItem {
     this.pros = const [],
     this.cons = const [],
     this.reviewDraft = '',
+    this.aiReview = '',
+    this.aiReviewRequestedAt,
+    this.aiReviewPrompt = '',
+    this.aiReviewUpdatedAt,
     this.photoIds = const [],
     required this.createdAt,
     required this.updatedAt,
@@ -144,6 +152,8 @@ class VineItem {
   }
 
   bool get photosPurged => photosPurgedAt != null;
+  bool get hasAiReviewRequest => aiReviewRequestedAt != null;
+  bool get hasAiReview => aiReview.trim().isNotEmpty;
   bool get isSold => disposition == ProductDisposition.sold;
   bool get isDonated => disposition == ProductDisposition.donated;
   bool get isKept => disposition == ProductDisposition.kept;
@@ -167,6 +177,10 @@ class VineItem {
       pros: _strings(json['pros']),
       cons: _strings(json['cons']),
       reviewDraft: json['reviewDraft'] as String? ?? '',
+      aiReview: json['aiReview'] as String? ?? '',
+      aiReviewRequestedAt: _date(json['aiReviewRequestedAt']),
+      aiReviewPrompt: json['aiReviewPrompt'] as String? ?? '',
+      aiReviewUpdatedAt: _date(json['aiReviewUpdatedAt']),
       photoIds: [
         for (final photo in (json['photos'] as List<dynamic>? ?? const []))
           if (photo is Map && photo['id'] is String) photo['id'] as String,
@@ -203,6 +217,10 @@ class VineItem {
     List<String>? pros,
     List<String>? cons,
     String? reviewDraft,
+    String? aiReview,
+    DateTime? aiReviewRequestedAt,
+    String? aiReviewPrompt,
+    DateTime? aiReviewUpdatedAt,
     List<String>? photoIds,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -228,6 +246,10 @@ class VineItem {
       pros: pros ?? this.pros,
       cons: cons ?? this.cons,
       reviewDraft: reviewDraft ?? this.reviewDraft,
+      aiReview: aiReview ?? this.aiReview,
+      aiReviewRequestedAt: aiReviewRequestedAt ?? this.aiReviewRequestedAt,
+      aiReviewPrompt: aiReviewPrompt ?? this.aiReviewPrompt,
+      aiReviewUpdatedAt: aiReviewUpdatedAt ?? this.aiReviewUpdatedAt,
       photoIds: photoIds ?? this.photoIds,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

@@ -128,3 +128,7 @@ La fenêtre « Valeur des commandes Vine » s'ouvre en plein écran sur téléph
 ### Badge « Amazon : statut de l'avis » — 4 novembre 2026
 
 Dans la fiche article (`item_detail_panel.dart`, fonction `_amazonStatusColors`), le badge reprend le statut renvoyé par l'extension : vert `#10B981` / texte `#34D399` pour « Approuvé », orange `#F59E0B` / `#FBBF24` pour « En attente d'approbation », rouge `#EF4444` / `#F87171` pour « Non approuvé ». Fond à 15 % et bordure à 40 % de la couleur de base, rayon 6 px. « Non approuvé » est testé avant « approuvé », puisqu'il contient ce mot.
+
+### Bloc « Avis rédigé par l'IA » (`ai_review_section.dart`) et badges liste (`item_card.dart`)
+- **Bloc fiche** : carte sombre `#1E293B` (rayon 10 px), bordure `#334155` (ou ambre `#F59E0B` à 55 % si demande en attente, violet `#8B5CF6` à 55 % si avis prêt). Champ facultatif de consigne ponctuelle (`#0F172A`, focus violet), bouton principal violet `#8B5CF6` (*Demander l'avis à l'IA* / *Redemander à l'IA*), bouton émeraude `#10B981` (*Copier l'avis IA*), zone sélectionnable `#0F172A` avec compteur de caractères.
+- **Badges liste** : `IA en attente` (ambre `#F59E0B` / `#FBBF24`, icône `Icons.schedule_rounded`) ou `Avis IA prêt` (violet `#8B5CF6` / `#A78BFA`, icône `Icons.auto_awesome_rounded`), rayon 4 px, sans aucun emoji.

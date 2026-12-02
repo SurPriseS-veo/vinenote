@@ -16,11 +16,11 @@ Exemples de demandes :
 
 | Outil | Portée du jeton | Rôle |
 | --- | --- | --- |
-| `search_items` | `read` ou `write` | Liste les articles, du plus récent au plus ancien, avec filtres (texte du titre ou ASIN, statut, avis à faire, devenir). Une ligne courte par article, 20 par page, 50 au plus |
-| `get_item` | `read` ou `write` | Fiche complète d'un article : données Amazon, statut, note, points forts et faibles, brouillon d'avis, devenir et nombre de photos |
+| `search_items` | `read` ou `write` | Liste les articles, du plus récent au plus ancien, avec filtres (texte du titre ou ASIN, statut, avis à faire, file d'avis IA `aiReviewRequestedOnly`, devenir). Une ligne courte par article, 20 par page, 50 au plus |
+| `get_item` | `read` ou `write` | Fiche complète d'un article : données Amazon, statut, note, points forts et faibles, notes/brouillon, avis IA, consigne ponctuelle et consignes globales du foyer (`householdAiPrompt`), devenir et nombre de photos |
 | `get_item_photos` | `read` ou `write` | Photos JPEG enregistrées pour un article, dans l'ordre d'ajout, au format image MCP (4 par appel par défaut, 10 au plus, paginées par `offset` / `nextOffset` dans la limite de taille par réponse) |
 | `get_summary` | `read` ou `write` | Chiffres calculés par le serveur, sur tout le foyer ou entre deux dates de commande : articles par statut et par devenir, avis à faire, somme des prix affichés par Amazon, total des reventes, statistiques du compte Vine |
-| `save_review` | `write` seulement | Enregistre le brouillon d'avis, la note ou les points forts et faibles d'un article. Seuls les champs fournis changent ; l'ancienne valeur est renvoyée à l'agent, de quoi revenir en arrière |
+| `save_review` | `write` seulement | Enregistre l'avis rédigé par l'IA (`aiReview`, champ séparé qui laisse les notes `reviewDraft` intactes et clôt la demande en attente), ou le brouillon, la note, les points forts et faibles. Seuls les champs fournis changent ; l'ancienne valeur est renvoyée à l'agent |
 
 Ce qu'un agent ne peut pas faire, quel que soit son jeton : supprimer ou créer un article, changer un statut ou un devenir, envoyer ou supprimer une photo, toucher aux comptes et aux jetons. Avec un jeton `read`, `save_review` n'existe pas : il n'est ni listé ni appelable.
 

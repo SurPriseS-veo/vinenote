@@ -1,0 +1,353 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/services/items_service.dart';
+import '../../models/vine_item.dart';
+import 'app_forms.dart';
+
+/// Bloc « Avis rédigé par l'IA » d'une fiche article : file d'attente,
+/// consigne ponctuelle facultative, état en direct et texte prêt à copier.
+class AiReviewSection extends StatefulWidget {
+  final VineItem item;
+  final Future<VineItem> Function({bool? requested, String? prompt, String? aiReview})? onUpdate;
+
+  const AiReviewSection({super.key, required this.item, this.onUpdate});
+
+  @override
+  State<AiReviewSection> createState() => _AiReviewSectionState();
+}
+
+class _AiReviewSectionState extends State<AiReviewSection> {
+  static const _violet = Color(0xFF8B5CF6);
+  static const _emerald = Color(0xFF10B981);
+  static const _amber = Color(0xFFF59E0B);
+  static final DateFormat _stamp = DateFormat('dd/MM à HH:mm');
+
+  late final TextEditingController _promptController = TextEditingController(text: widget.item.aiReviewPrompt);
+  bool _busy = false;
+  bool _copied = false;
+
+  @override
+  void didUpdateWidget(covariant AiReviewSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.id != widget.item.id ||
+        (oldWidget.item.aiReviewPrompt != widget.item.aiReviewPrompt &&
+            _promptController.text == oldWidget.item.aiReviewPrompt)) {
+      _promptController.text = widget.item.aiReviewPrompt;
+      _copied = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _promptController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send({bool? requested, String? prompt, String? aiReview, String? successMessage}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final update = widget.onUpdate;
+      if (update != null) {
+        await update(requested: requested, prompt: prompt, aiReview: aiReview);
+      } else {
+        await ItemsService().updateAiReview(
+          asin: widget.item.asin,
+          requested: requested,
+          prompt: prompt,
+          aiReview: aiReview,
+        );
+      }
+      if (mounted && successMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(successMessage),
+          backgroundColor: _emerald,
+          duration: const Duration(seconds: 2),
+        ));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(describeError(error)),
+          backgroundColor: Colors.redAccent,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _copyAiReview() async {
+    final text = widget.item.aiReview.trim();
+    if (text.isEmpty) return;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      setState(() => _copied = true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Avis IA copié dans le presse-papier !'),
+        backgroundColor: _emerald,
+        duration: Duration(seconds: 2),
+      ));
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _copied = false);
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Copie impossible. Réessayez.'),
+          backgroundColor: Colors.redAccent,
+        ));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final pending = item.hasAiReviewRequest;
+    final ready = item.hasAiReview;
+    final promptChanged = _promptController.text != item.aiReviewPrompt;
+    final borderColor = pending
+        ? _amber.withValues(alpha: 0.55)
+        : ready
+        ? _violet.withValues(alpha: 0.55)
+        : const Color(0xFF334155);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.auto_awesome_rounded, color: _violet, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Avis rédigé par l’IA',
+                    style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              if (pending)
+                _statusPill(
+                  color: _amber,
+                  icon: Icons.schedule_rounded,
+                  label: 'En attente de l’IA',
+                )
+              else if (ready)
+                _statusPill(
+                  color: _emerald,
+                  icon: Icons.check_circle_outline_rounded,
+                  label: item.aiReviewUpdatedAt == null
+                      ? 'Avis IA prêt'
+                      : 'Avis IA prêt · ${_stamp.format(item.aiReviewUpdatedAt!)}',
+                )
+              else
+                const Text(
+                  'Séparé de vos notes personnelles',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            pending
+                ? 'Demande en file d’attente : dès le prochain passage de votre agent IA, l’avis apparaîtra ici sans écraser vos notes.'
+                : 'L’agent IA lit vos notes, votre note, vos points forts/faibles et vos photos, puis rédige l’avis dans ce champ dédié.',
+            style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.35),
+          ),
+          const SizedBox(height: 12),
+
+          TextField(
+            controller: _promptController,
+            maxLines: 2,
+            maxLength: 2000,
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            decoration: const InputDecoration(
+              labelText: 'Consigne ponctuelle pour cet article (facultatif)',
+              labelStyle: TextStyle(color: Colors.white60, fontSize: 12),
+              hintText: 'Ex : Fais court (5 lignes), précise que ça taille petit...',
+              hintStyle: TextStyle(color: Colors.white30, fontSize: 12),
+              counterText: '',
+              filled: true,
+              fillColor: Color(0xFF0F172A),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+                borderSide: BorderSide(color: Color(0xFF334155)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+                borderSide: BorderSide(color: Color(0xFF334155)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+                borderSide: BorderSide(color: _violet),
+              ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 10),
+
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (!pending)
+                FilledButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _send(
+                            requested: true,
+                            prompt: _promptController.text,
+                            successMessage: 'Demande d’avis IA ajoutée à la file.',
+                          ),
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.auto_awesome_rounded, size: 18),
+                  label: Text(ready ? 'Redemander à l’IA' : 'Demander l’avis à l’IA'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _violet,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              if (pending) ...[
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _send(
+                            requested: false,
+                            successMessage: 'Demande d’avis IA annulée.',
+                          ),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: const Text('Annuler la demande'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _amber,
+                    side: BorderSide(color: _amber.withValues(alpha: 0.7)),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                if (promptChanged)
+                  FilledButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _send(
+                              prompt: _promptController.text,
+                              successMessage: 'Consigne mise à jour.',
+                            ),
+                    icon: const Icon(Icons.save_outlined, size: 18),
+                    label: const Text('Enregistrer la consigne'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _violet,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+              ],
+              if (ready)
+                FilledButton.icon(
+                  onPressed: _copyAiReview,
+                  icon: Icon(_copied ? Icons.check_rounded : Icons.copy_rounded, size: 18),
+                  label: Text(_copied ? 'Copié !' : 'Copier l’avis IA'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _copied ? const Color(0xFF059669) : _emerald,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              if (ready)
+                TextButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _send(
+                            aiReview: '',
+                            successMessage: 'Avis IA effacé.',
+                          ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                  label: const Text('Effacer'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.white54),
+                ),
+            ],
+          ),
+
+          if (ready) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(
+                    item.aiReview,
+                    style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '${item.aiReview.trim().length} caractères',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: item.aiReview.trim().length >= 500 ? _emerald : Colors.white54,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _statusPill({required Color color, required IconData icon, required String label}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -237,6 +237,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _message('Adresse du serveur copiée.');
   }
 
+  Future<void> _editAiReviewPrompt() async {
+    final controller = TextEditingController(text: _household?.aiReviewPrompt ?? '');
+    String? error;
+    bool saving = false;
+    final updated = await showDialog<Household>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Consignes de rédaction IA'),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Style et règles transmis à l’agent IA pour tous les avis du foyer (ton, structure, longueur, éléments à éviter).',
+                  style: TextStyle(fontSize: 12, color: Colors.white70),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  readOnly: !_user.isAdmin,
+                  maxLines: 6,
+                  maxLength: 4000,
+                  decoration: vineInputDecoration(
+                    'Consignes globales',
+                    hint: 'Ex : Ton naturel à la première personne, 2 à 3 paragraphes courts, sans prix ni mention de livraison.',
+                  ),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  ErrorBanner(error!),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(dialogContext).pop(),
+              child: Text(_user.isAdmin ? 'Annuler' : 'Fermer'),
+            ),
+            if (_user.isAdmin)
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          saving = true;
+                          error = null;
+                        });
+                        try {
+                          final result = await AccountService.updateAiReviewPrompt(controller.text);
+                          if (dialogContext.mounted) Navigator.of(dialogContext).pop(result);
+                        } catch (e) {
+                          setDialogState(() {
+                            saving = false;
+                            error = describeError(e);
+                          });
+                        }
+                      },
+                child: const Text('Enregistrer'),
+              ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (updated == null || !mounted) return;
+    setState(() => _household = updated);
+    widget.onHouseholdUpdated(updated);
+    _message('Consignes de rédaction IA enregistrées.');
+  }
+
   // --- Photos et données ---
 
   Future<void> _cleanPhotos() async {
@@ -408,6 +482,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: const Text('Créer un jeton d’accès'),
                     subtitle: const Text('Pour l’extension du navigateur ou un agent IA'),
                     onTap: _createToken,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.auto_awesome_outlined, color: _emerald),
+                    title: const Text('Consignes de rédaction IA'),
+                    subtitle: Text(
+                      (_household?.aiReviewPrompt.trim().isNotEmpty ?? false)
+                          ? _household!.aiReviewPrompt.trim()
+                          : 'Aucune consigne définie (style par défaut de l’agent)',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: Icon(user.isAdmin ? Icons.edit_outlined : Icons.visibility_outlined, size: 20),
+                    onTap: _editAiReviewPrompt,
                   ),
                 ]),
 

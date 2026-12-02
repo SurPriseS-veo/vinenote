@@ -7,7 +7,7 @@ import { exportEntries } from './export.js';
 import { MAX_PHOTO_BYTES } from './photos.js';
 import { RateLimiter } from './rate-limiter.js';
 import {
-  ApiError, object, validAsin, validateCleanupDays, validateDisposition, validateHousehold, validateItemQuery, validateItems,
+  ApiError, object, validAsin, validateAiReview, validateCleanupDays, validateDisposition, validateHousehold, validateItemQuery, validateItems,
   validateLogin, validateNewUser, validatePasswordChange, validatePending, validateProfile, validateReview, validateSetup,
   validateStats, validateStatus, validateTokenRequest, validateUserUpdate,
 } from './validation.js';
@@ -179,7 +179,7 @@ export function buildRoutes({ store, accounts, photos, mcp, extension }) {
     // --- Foyer et articles ---
     { method: 'GET', path: /^\/v1\/household$/, access: 'member', handle: () => store.household() },
     { method: 'PATCH', path: /^\/v1\/household$/, access: 'admin', body: true,
-      handle: ({ body }) => store.renameHousehold(validateHousehold(body).name) },
+      handle: ({ body }) => store.updateHousehold(validateHousehold(body)) },
     { method: 'GET', path: /^\/v1\/items$/, access: 'member', query: true,
       handle: ({ url }) => store.listItems(validateItemQuery(url.searchParams)) },
     // `updatedAt` : date de la dernière écriture d'un article. L'application relit ses listes quand elle change.
@@ -191,6 +191,8 @@ export function buildRoutes({ store, accounts, photos, mcp, extension }) {
     } },
     { method: 'PATCH', path: asin('/review'), access: 'member', body: true,
       handle: ({ params: [id], body }) => store.updateReview(id, validateReview(body)) },
+    { method: 'PATCH', path: asin('/ai-review'), access: 'member', body: true,
+      handle: ({ params: [id], body }) => store.updateAiReview(id, validateAiReview(body)) },
     { method: 'PATCH', path: asin('/status'), access: 'member', body: true, handle: ({ params: [id], body }) => {
       object(body, ['status'], 'Corps');
       return store.updateStatus(id, validateStatus(body.status));

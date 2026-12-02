@@ -1,5 +1,11 @@
 # Journal des changements
 
+## 2.3.0
+
+- **File d'avis IA et champ séparé** : nouveau bloc « Avis rédigé par l'IA » sur chaque fiche article, séparé de vos notes personnelles (`reviewDraft`), avec bouton *Demander l'avis à l'IA*, consigne ponctuelle facultative pour l'article, suivi d'état en direct (*En attente de l'IA* / *Avis IA prêt* avec date) et bouton *Copier l'avis IA*. Des badges correspondants apparaissent aussi dans la liste des articles.
+- **Consignes globales de rédaction IA** : réglables dans *Paramètres → Extension et agents IA → Consignes de rédaction IA* (administrateur) et transmises à l'agent via MCP (`get_item` renvoie `householdAiPrompt` et `aiReviewPrompt`).
+- **Serveur MCP** : `search_items` accepte `aiReviewRequestedOnly: true` pour lister la file d'attente, et `save_review` accepte `aiReview` (enregistre l'avis dans le champ séparé et clôt automatiquement la demande sans écraser les notes de l'utilisateur).
+
 ## 2.2.0
 
 - **Serveur MCP, photos des articles** : nouvel outil `get_item_photos` (en lecture seule, portée `read` ou `write`) qui transmet à l'agent IA les photos JPEG enregistrées pour un article, dans leur ordre d'ajout, au format image natif MCP (4 par appel par défaut, jusqu'à 10, avec pagination `offset` / `nextOffset` dans la limite de taille par réponse). L'agent peut ainsi observer les photos du test en plus de vos notes et points forts/faibles pour rédiger l'avis.

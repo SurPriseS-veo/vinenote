@@ -80,6 +80,9 @@ class AccountService {
   static Future<Household> renameHousehold(String name) async =>
       Household.fromJson(await _api.patch('/v1/household', {'name': name}) as Map<String, dynamic>);
 
+  static Future<Household> updateAiReviewPrompt(String prompt) async =>
+      Household.fromJson(await _api.patch('/v1/household', {'aiReviewPrompt': prompt}) as Map<String, dynamic>);
+
   // --- Jetons d'accès (extension, agents IA) ---
 
   static Future<List<AccessToken>> tokens() async {

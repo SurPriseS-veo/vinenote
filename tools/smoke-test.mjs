@@ -158,7 +158,17 @@ async function install() {
   const photoAnswer = await photoCall.text();
   assert.equal(photoCall.status, 200, `MCP get_item_photos : HTTP ${photoCall.status}`);
   assert.ok(photoAnswer.includes(Buffer.from(PHOTO).toString('base64')), 'MCP get_item_photos doit renvoyer la photo JPEG en base64');
-  done('serveur MCP joignable avec un jeton d’agent (photo relue par get_item_photos)');
+  // File d'avis IA : demande depuis l'app, visible par l'agent via aiReviewRequestedOnly.
+  const queued = await call('PATCH', `/v1/items/${ASIN}/ai-review`, { token: session, body: { requested: true, prompt: 'Court.' } });
+  assert.ok(queued.aiReviewRequestedAt, 'aiReviewRequestedAt attendu');
+  const queueCall = await fetch(`${base}/mcp`, {
+    method: 'POST', headers: mcpHeaders,
+    body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'search_items', arguments: { aiReviewRequestedOnly: true } } }),
+  });
+  const queueAnswer = await queueCall.text();
+  assert.equal(queueCall.status, 200, `MCP search_items(aiReviewRequestedOnly) : HTTP ${queueCall.status}`);
+  assert.ok(queueAnswer.includes(ASIN), 'l’article demandé doit apparaître dans la file d’avis IA');
+  done('serveur MCP joignable avec un jeton d’agent (photo et file d’avis IA vérifiées)');
 }
 
 async function verify() {

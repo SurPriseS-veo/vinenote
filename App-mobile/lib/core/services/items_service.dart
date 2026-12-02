@@ -135,6 +135,20 @@ class ItemsService implements ItemsSource {
     }));
   }
 
+  /// File d'avis IA : demande, annulation, consigne ponctuelle ou retouche du texte généré.
+  Future<VineItem> updateAiReview({
+    required String asin,
+    bool? requested,
+    String? prompt,
+    String? aiReview,
+  }) {
+    return _mutate(_api.patch('/v1/items/$asin/ai-review', {
+      'requested': ?requested,
+      'prompt': ?prompt,
+      'aiReview': ?aiReview,
+    }));
+  }
+
   /// Diffuse un article modifié ailleurs que par ce service (envoi ou retrait d'une photo).
   static void notify(VineItem item, {bool affectsCounts = false}) =>
       _changes.add(ItemMutation(item, affectsCounts: affectsCounts));

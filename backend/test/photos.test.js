@@ -170,7 +170,7 @@ test('export: the whole household in one archive, readable without VineNote', as
   assert.deepEqual([...files.keys()], ['export.json', 'foyer.json', 'articles.json',
     `photos/B000000001/01-${ids[0]}.jpg`, `photos/B000000001/02-${ids[1]}.jpg`, 'photos-manquantes.json']);
   assert.deepEqual(json('export.json'), { application: 'VineNote', format: 1, exportedAt: iso(NOW), exportedBy: 'alice', items: 2, photos: 3 });
-  assert.deepEqual(json('foyer.json'), { name: 'Famille Martin', accountStats: null });
+  assert.deepEqual(json('foyer.json'), { name: 'Famille Martin', aiReviewPrompt: '', accountStats: null });
   assert.deepEqual(json('articles.json'), store.allItems());
   assert.equal(json('articles.json').find(item => item.asin === 'B000000001').reviewDraft, 'Très bien.');
   assert.deepEqual(files.get(`photos/B000000001/01-${ids[0]}.jpg`), pictures[0]);

@@ -106,6 +106,14 @@ export const MIGRATIONS = [
   -- Date du dernier nettoyage qui a retiré les photos de l'article ; NULL s'il en a ou n'en a jamais eu.
   ALTER TABLE items ADD COLUMN photos_purged_at TEXT CHECK (photos_purged_at IS NULL OR ${ISO('photos_purged_at')});
   `,
+  // 4 — File d'avis IA : demande depuis l'application, consigne ponctuelle et avis rédigé par l'agent.
+  `
+  ALTER TABLE items ADD COLUMN ai_review TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN ai_review_requested_at TEXT CHECK (ai_review_requested_at IS NULL OR ${ISO('ai_review_requested_at')});
+  ALTER TABLE items ADD COLUMN ai_review_prompt TEXT NOT NULL DEFAULT '';
+  ALTER TABLE items ADD COLUMN ai_review_updated_at TEXT CHECK (ai_review_updated_at IS NULL OR ${ISO('ai_review_updated_at')});
+  CREATE INDEX items_by_ai_request ON items (ai_review_requested_at) WHERE ai_review_requested_at IS NOT NULL;
+  `,
 ];
 
 /** Exécute `work` dans une transaction d'écriture ; toute erreur annule l'ensemble. */

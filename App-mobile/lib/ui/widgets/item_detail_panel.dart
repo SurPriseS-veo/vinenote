@@ -7,6 +7,7 @@ import '../../models/vine_item.dart';
 import '../../core/api/api_client.dart';
 import '../../core/services/items_service.dart';
 import '../../core/utils/image_utils.dart';
+import 'ai_review_section.dart';
 import 'review_editor.dart';
 import 'photo_gallery.dart';
 import 'product_disposition_editor.dart';
@@ -376,6 +377,10 @@ class ItemDetailPanel extends StatelessWidget {
                       );
                     },
                   ),
+                  const SizedBox(height: 20),
+
+                  // Avis rédigé par l'IA (file d'attente + texte séparé des notes)
+                  AiReviewSection(item: item),
                   const SizedBox(height: 40),
                 ],
               ),

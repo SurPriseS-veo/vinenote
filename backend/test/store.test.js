@@ -61,6 +61,7 @@ test('import: counts, idempotent rescans, user fields never overwritten', () => 
   assert.deepEqual(store.getItem('B000000001'), {
     asin: 'B000000001', title: 'Article B000000001', imageUrl: '', orderDate: '2026-10-20T08:00:00.000Z', price: '19,00 €',
     status: 'ordered', qualityRating: '', reviewStatusText: '', reviewUrl: '', rating: 0, pros: [], cons: [], reviewDraft: '',
+    aiReview: '', aiReviewRequestedAt: null, aiReviewPrompt: '', aiReviewUpdatedAt: null,
     disposition: 'kept', resalePrice: null, resalePlatform: '', dispositionDate: null, dispositionRecipient: '',
     validatedAt: null, photosPurgedAt: null, createdAt: iso(T0), updatedAt: iso(T0), photos: [],
   });
@@ -242,7 +243,8 @@ test('member edits are bounded before they reach the table', () => {
 
 test('household: default name, renamed by the administrator, stats attached', () => {
   const { store } = open();
-  assert.deepEqual(store.household(), { name: 'Mon foyer', accountStats: null });
+  assert.deepEqual(store.household(), { name: 'Mon foyer', aiReviewPrompt: '', accountStats: null });
   store.stats({ tier: 'Or' }, T0);
-  assert.deepEqual(store.renameHousehold('Famille Martin'), { name: 'Famille Martin', accountStats: { tier: 'Or', updatedAt: iso(T0) } });
+  assert.deepEqual(store.renameHousehold('Famille Martin'), { name: 'Famille Martin', aiReviewPrompt: '', accountStats: { tier: 'Or', updatedAt: iso(T0) } });
+  assert.equal(store.updateHousehold({ aiReviewPrompt: 'Style sobre.' }).aiReviewPrompt, 'Style sobre.');
 });

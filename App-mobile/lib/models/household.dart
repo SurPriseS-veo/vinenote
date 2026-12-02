@@ -60,14 +60,16 @@ class VineAccountStats {
 /// Le foyer de l'instance : une instance VineNote n'en a qu'un.
 class Household {
   final String name;
+  final String aiReviewPrompt;
   final VineAccountStats? accountStats;
 
-  const Household({required this.name, this.accountStats});
+  const Household({required this.name, this.aiReviewPrompt = '', this.accountStats});
 
   factory Household.fromJson(Map<String, dynamic> json) {
     final stats = json['accountStats'];
     return Household(
       name: json['name'] as String? ?? 'Mon foyer',
+      aiReviewPrompt: json['aiReviewPrompt'] as String? ?? '',
       accountStats: stats is Map<String, dynamic> ? VineAccountStats.fromMap(stats) : null,
     );
   }

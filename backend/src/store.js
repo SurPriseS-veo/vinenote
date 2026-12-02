@@ -8,6 +8,8 @@ const COLUMNS = {
   asin: 'asin', title: 'title', imageUrl: 'image_url', orderDate: 'order_date', price: 'price',
   status: 'status', qualityRating: 'quality_rating', reviewStatusText: 'review_status_text',
   reviewUrl: 'review_url', rating: 'rating', pros: 'pros', cons: 'cons', reviewDraft: 'review_draft',
+  aiReview: 'ai_review', aiReviewRequestedAt: 'ai_review_requested_at',
+  aiReviewPrompt: 'ai_review_prompt', aiReviewUpdatedAt: 'ai_review_updated_at',
   disposition: 'disposition', resalePrice: 'resale_price', resalePlatform: 'resale_platform',
   dispositionDate: 'disposition_date', dispositionRecipient: 'disposition_recipient',
   validatedAt: 'validated_at', photosPurgedAt: 'photos_purged_at', createdAt: 'created_at', updatedAt: 'updated_at',
@@ -50,12 +52,21 @@ export class Store {
   // --- Foyer ---
 
   household() {
-    return { name: this.#setting('householdName') ?? 'Mon foyer', accountStats: this.accountStats() };
+    return {
+      name: this.#setting('householdName') ?? 'Mon foyer',
+      aiReviewPrompt: this.#setting('aiReviewPrompt') ?? '',
+      accountStats: this.accountStats(),
+    };
+  }
+
+  updateHousehold({ name, aiReviewPrompt }) {
+    if (name !== undefined) this.#saveSetting('householdName', name);
+    if (aiReviewPrompt !== undefined) this.#saveSetting('aiReviewPrompt', aiReviewPrompt);
+    return this.household();
   }
 
   renameHousehold(name) {
-    this.#saveSetting('householdName', name);
-    return this.household();
+    return this.updateHousehold({ name });
   }
 
   // --- Import de l'extension ---
@@ -128,7 +139,7 @@ export class Store {
   }
 
   /** Page d'articles du plus récent au plus ancien ; `nextCursor` est nul à la dernière page. */
-  listItems({ status, pendingOnly = false, disposition, search, limit = 50, cursor, updatedSince } = {}) {
+  listItems({ status, pendingOnly = false, aiReviewRequestedOnly = false, disposition, search, limit = 50, cursor, updatedSince } = {}) {
     const where = [];
     const params = [];
     // Borne incluse : le repère est la date de la dernière écriture, et une autre écriture
@@ -136,6 +147,7 @@ export class Store {
     if (updatedSince) { where.push('updated_at >= ?'); params.push(updatedSince); }
     if (status) { where.push('status = ?'); params.push(status); }
     if (pendingOnly) { where.push(`status IN (${AWAITING_REVIEW.map(() => '?').join(', ')})`); params.push(...AWAITING_REVIEW); }
+    if (aiReviewRequestedOnly) where.push('ai_review_requested_at IS NOT NULL');
     if (disposition) { where.push('disposition = ?'); params.push(disposition); }
     if (search) {
       // Titre contenant le texte (sans tenir compte de la casse ASCII) ou ASIN exact.
@@ -207,9 +219,23 @@ export class Store {
     return summary;
   }
 
-  /** Brouillon, note et points forts/faibles ; seuls les champs fournis changent. */
+  /** Brouillon, avis IA, note et points forts/faibles ; seuls les champs fournis changent. */
   updateReview(asin, review, now = new Date()) {
-    return this.#mutate(asin, now, () => review);
+    return this.#mutate(asin, now, () => {
+      if (!('aiReview' in review)) return review;
+      const text = review.aiReview;
+      // Enregistrer un avis IA clôt la demande en attente et horodate le texte généré.
+      return { ...review, aiReviewRequestedAt: null, aiReviewUpdatedAt: text.trim() ? now.toISOString() : null };
+    });
+  }
+
+  /** File d'avis IA : demande, annulation, consigne ponctuelle ou retouche manuelle du texte généré. */
+  updateAiReview(asin, { requested, prompt, aiReview }, now = new Date()) {
+    return this.#mutate(asin, now, () => ({
+      ...(requested !== undefined && { aiReviewRequestedAt: requested ? now.toISOString() : null }),
+      ...(prompt !== undefined && { aiReviewPrompt: prompt }),
+      ...(aiReview !== undefined && { aiReview, aiReviewUpdatedAt: aiReview.trim() ? now.toISOString() : null }),
+    }));
   }
 
   updateStatus(asin, status, now = new Date()) {

@@ -73,7 +73,7 @@ test('first launch: anyone can create the administrator, once', async t => {
   // Navigateur : le jeton de session voyage dans un cookie illisible par la page, jamais dans la réponse.
   assert.match(setup.setCookie, /^vinenote_session=vns_[a-f0-9]{64}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000$/);
   assert.deepEqual((await call('GET', '/v1/status')).body, { setupRequired: false });
-  assert.deepEqual((await call('GET', '/v1/me')).body, { user: setup.body.user, household: { name: 'Famille Martin', accountStats: null } });
+  assert.deepEqual((await call('GET', '/v1/me')).body, { user: setup.body.user, household: { name: 'Famille Martin', aiReviewPrompt: '', accountStats: null } });
   assert.deepEqual(await browser()('POST', '/v1/setup', { username: 'mallory', password: 'mot de passe long' }),
     { status: 409, body: { error: 'Cette instance a déjà un compte administrateur.' }, setCookie: null });
 });
@@ -147,8 +147,10 @@ test('members: the administrator manages accounts, a member cannot', async t => 
   for (const [method, path, body] of [['GET', '/v1/users'], ['POST', '/v1/users', { ...bob, username: 'carol' }], ['PATCH', '/v1/users/1', { role: 'member' }], ['DELETE', '/v1/users/1'], ['PATCH', '/v1/household', { name: 'À Bob' }]]) {
     assert.deepEqual(await member(method, path, body), { status: 403, body: { error: 'Réservé à l’administrateur.' }, setCookie: null }, path);
   }
-  assert.deepEqual((await member('GET', '/v1/household')).body, { name: 'Mon foyer', accountStats: null });
+  assert.deepEqual((await member('GET', '/v1/household')).body, { name: 'Mon foyer', aiReviewPrompt: '', accountStats: null });
   assert.equal((await admin('PATCH', '/v1/household', { name: 'Famille Martin' })).body.name, 'Famille Martin');
+  assert.equal((await member('PATCH', '/v1/household', { aiReviewPrompt: 'Court.' })).status, 403);
+  assert.equal((await admin('PATCH', '/v1/household', { aiReviewPrompt: 'Ton naturel, 3 paragraphes.' })).body.aiReviewPrompt, 'Ton naturel, 3 paragraphes.');
 
   // Mot de passe changé par le membre : ses autres appareils sont déconnectés.
   const phone = browser();
@@ -486,4 +488,35 @@ test('extension import end to end with the real database', async t => {
   assert.equal((await call('/asins', null, agent.token))[0], 403);
   accounts.revokeToken(extension.id);
   assert.deepEqual(await call('/asins'), [401, { error: 'Jeton d’accès invalide ou révoqué.' }]);
+});
+
+test('AI review queue: member requests, cancels, filters and edits AI review', async t => {
+  const { admin, store } = await ready(t);
+  store.importItems([
+    order('B000000001', { orderDate: '2026-10-20T08:00:00.000Z' }),
+    order('B000000002', { orderDate: '2026-10-21T08:00:00.000Z' }),
+  ], 'orders');
+
+  const requested = await admin('PATCH', '/v1/items/B000000001/ai-review', { requested: true, prompt: 'Fais court.' });
+  assert.equal(requested.status, 200);
+  assert.ok(requested.body.aiReviewRequestedAt);
+  assert.equal(requested.body.aiReviewPrompt, 'Fais court.');
+
+  const filtered = await admin('GET', '/v1/items?aiReviewRequestedOnly=true');
+  assert.equal(filtered.status, 200);
+  assert.deepEqual(filtered.body.items.map(item => item.asin), ['B000000001']);
+
+  const saved = await admin('PATCH', '/v1/items/B000000001/ai-review', { aiReview: 'Avis généré.' });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.aiReview, 'Avis généré.');
+  assert.ok(saved.body.aiReviewUpdatedAt);
+
+  const cancelled = await admin('PATCH', '/v1/items/B000000001/ai-review', { requested: false });
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.body.aiReviewRequestedAt, null);
+  assert.deepEqual((await admin('GET', '/v1/items?aiReviewRequestedOnly=true')).body.items, []);
+
+  for (const bad of [{}, { requested: 'oui' }, { prompt: 'x'.repeat(2001) }, { extra: 1 }]) {
+    assert.equal((await admin('PATCH', '/v1/items/B000000001/ai-review', bad)).status, 400, JSON.stringify(bad));
+  }
 });

@@ -1,0 +1,98 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vine_app/models/vine_item.dart';
+import 'package:vine_app/ui/widgets/ai_review_section.dart';
+import 'package:vine_app/ui/widgets/item_card.dart';
+
+VineItem _item({
+  String aiReview = '',
+  DateTime? aiReviewRequestedAt,
+  String aiReviewPrompt = '',
+  DateTime? aiReviewUpdatedAt,
+}) {
+  final now = DateTime(2026, 12, 2, 16, 0);
+  return VineItem(
+    id: 'B000000001',
+    asin: 'B000000001',
+    title: 'Veste légère',
+    imageUrl: '',
+    orderDate: now,
+    status: VineStatus.received,
+    aiReview: aiReview,
+    aiReviewRequestedAt: aiReviewRequestedAt,
+    aiReviewPrompt: aiReviewPrompt,
+    aiReviewUpdatedAt: aiReviewUpdatedAt,
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
+void main() {
+  testWidgets('AiReviewSection sends request with optional prompt and cancels when pending', (tester) async {
+    ({bool? requested, String? prompt, String? aiReview})? lastCall;
+    var item = _item();
+
+    Future<void> pump(VineItem current) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AiReviewSection(
+              item: current,
+              onUpdate: ({requested, prompt, aiReview}) async {
+                lastCall = (requested: requested, prompt: prompt, aiReview: aiReview);
+                return current;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await pump(item);
+    expect(find.text('Demander l’avis à l’IA'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Fais court.');
+    await tester.tap(find.text('Demander l’avis à l’IA'));
+    await tester.pumpAndSettle();
+    expect(lastCall?.requested, isTrue);
+    expect(lastCall?.prompt, 'Fais court.');
+
+    item = _item(aiReviewRequestedAt: DateTime(2026, 12, 2, 16, 5), aiReviewPrompt: 'Fais court.');
+    await pump(item);
+    expect(find.text('En attente de l’IA'), findsOneWidget);
+    await tester.tap(find.text('Annuler la demande'));
+    await tester.pumpAndSettle();
+    expect(lastCall?.requested, isFalse);
+
+    item = _item(aiReview: 'Très belle veste légère et agréable.', aiReviewUpdatedAt: DateTime(2026, 12, 2, 16, 10));
+    await pump(item);
+    expect(find.textContaining('Avis IA prêt'), findsOneWidget);
+    expect(find.text('Copier l’avis IA'), findsOneWidget);
+    expect(find.text('Redemander à l’IA'), findsOneWidget);
+    expect(find.text('Très belle veste légère et agréable.'), findsOneWidget);
+  });
+
+  testWidgets('ItemCard displays pending and ready AI badges', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              ItemCard(
+                item: _item(aiReviewRequestedAt: DateTime(2026, 12, 2, 16, 5)),
+                isSelected: false,
+                onTap: () {},
+              ),
+              ItemCard(
+                item: _item(aiReview: 'Avis généré'),
+                isSelected: false,
+                onTap: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('IA en attente'), findsOneWidget);
+    expect(find.text('Avis IA prêt'), findsOneWidget);
+  });
+}

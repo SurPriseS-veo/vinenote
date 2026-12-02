@@ -73,9 +73,10 @@ export function validateStatus(value) {
   return value;
 }
 export function validateReview(body) {
-  object(body, ['reviewDraft','rating','pros','cons'], 'Avis');
+  object(body, ['reviewDraft','rating','pros','cons','aiReview'], 'Avis');
   const review = {};
   if ('reviewDraft' in body) review.reviewDraft = freeText(body.reviewDraft, 20000, 'reviewDraft');
+  if ('aiReview' in body) review.aiReview = freeText(body.aiReview, 20000, 'aiReview');
   if ('rating' in body) {
     if (!Number.isInteger(body.rating) || body.rating < 0 || body.rating > 5) fail('Note invalide (0 à 5).');
     review.rating = body.rating;
@@ -86,6 +87,18 @@ export function validateReview(body) {
   }
   if (!Object.keys(review).length) fail('Aucun champ à enregistrer.');
   return review;
+}
+export function validateAiReview(body) {
+  object(body, ['requested','prompt','aiReview'], 'Demande d’avis IA');
+  const patch = {};
+  if ('requested' in body) {
+    if (typeof body.requested !== 'boolean') fail('Champ requested invalide.');
+    patch.requested = body.requested;
+  }
+  if ('prompt' in body) patch.prompt = freeText(body.prompt, 2000, 'prompt');
+  if ('aiReview' in body) patch.aiReview = freeText(body.aiReview, 20000, 'aiReview');
+  if (!Object.keys(patch).length) fail('Aucun champ à enregistrer.');
+  return patch;
 }
 // Le devenir remplace toujours l'ensemble : les champs de l'ancien choix sont effacés.
 export function validateDisposition(body) {
@@ -123,7 +136,7 @@ export function validateStats(body) {
 
 // --- Liste des articles (paramètres d'URL) ---
 export function validateItemQuery(params) {
-  if ([...params.keys()].some(name => !['status','pendingOnly','disposition','search','limit','cursor','updatedSince'].includes(name))) fail('Paramètres non autorisés.');
+  if ([...params.keys()].some(name => !['status','pendingOnly','aiReviewRequestedOnly','disposition','search','limit','cursor','updatedSince'].includes(name))) fail('Paramètres non autorisés.');
   const query = {};
   // Articles écrits à cette date ou après : sert à l'application pour ne relire que ce qui a changé.
   if (params.has('updatedSince')) {
@@ -134,6 +147,10 @@ export function validateItemQuery(params) {
   if (params.has('pendingOnly')) {
     if (!['true','false'].includes(params.get('pendingOnly'))) fail('Paramètre pendingOnly invalide.');
     query.pendingOnly = params.get('pendingOnly') === 'true';
+  }
+  if (params.has('aiReviewRequestedOnly')) {
+    if (!['true','false'].includes(params.get('aiReviewRequestedOnly'))) fail('Paramètre aiReviewRequestedOnly invalide.');
+    query.aiReviewRequestedOnly = params.get('aiReviewRequestedOnly') === 'true';
   }
   if (params.has('disposition')) {
     if (!DISPOSITIONS.includes(params.get('disposition'))) fail('Devenir invalide.');
@@ -220,8 +237,12 @@ export function validateProfile(body) {
   return { displayName: displayName(body.displayName) };
 }
 export function validateHousehold(body) {
-  object(body, ['name'], 'Corps');
-  return { name: string(body.name, 120, 'name', false) };
+  object(body, ['name','aiReviewPrompt'], 'Corps');
+  const update = {};
+  if ('name' in body) update.name = string(body.name, 120, 'name', false);
+  if ('aiReviewPrompt' in body) update.aiReviewPrompt = freeText(body.aiReviewPrompt, 4000, 'aiReviewPrompt');
+  if (!Object.keys(update).length) fail('Aucun champ à modifier.');
+  return update;
 }
 export function validateTokenRequest(body) {
   object(body, ['name','scope'], 'Corps');
