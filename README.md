@@ -138,7 +138,7 @@ Les commandes se lancent depuis le dossier `vinenote`.
 
 | Besoin | Comment |
 | --- | --- |
-| Mettre à jour | `docker compose pull`, puis `docker compose up -d` : les données restent dans le volume. Téléchargez ensuite l'extension de nouveau depuis les paramètres, et rechargez-la dans le navigateur |
+| Mettre à jour | `docker compose pull`, puis `docker compose up -d` : les données restent dans le volume. Téléchargez ensuite l'extension de nouveau depuis les paramètres et chargez-la de la même façon : elle remplace l'ancienne et garde ses réglages |
 | Arrêter, relancer | `docker compose stop`, puis `docker compose start` |
 | Lire le journal | `docker compose logs -f vinenote` |
 | Changer un réglage | Créer ou modifier le fichier `.env` à côté de `docker-compose.yml` (adresse et port d'écoute, proxy, limites : voir [.env.example](.env.example)), puis `docker compose up -d` |

@@ -636,8 +636,8 @@ class _ExtensionInstallDialogState extends State<ExtensionInstallDialog> {
               ),
             ),
             const Text(
-              'Après une mise à jour de ce serveur, téléchargez l’extension de nouveau, remplacez le '
-              'dossier, puis rechargez-la dans la page des extensions.',
+              'Après une mise à jour de ce serveur, téléchargez l’extension de nouveau et chargez-la '
+              'de la même façon : elle remplace l’ancienne et garde ses réglages.',
               style: _hintStyle,
             ),
           ],

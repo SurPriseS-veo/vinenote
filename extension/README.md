@@ -12,9 +12,9 @@ Extension Chromium Manifest V3, Chrome ou Edge 120 et plus récents. Elle lit le
 
 L'extension ne déclare aucun serveur à l'avance : l'accès à l'adresse saisie est demandé au moment de l'enregistrement, pour cette adresse seulement. Une adresse en HTTP hors du poste est acceptée pour un réseau local, avec un avertissement : le jeton y circule en clair.
 
-Côté serveur, toute extension est acceptée par défaut, puisque c'est le jeton qui authentifie. Pour n'accepter que la vôtre, renseigner son identifiant, affiché dans `chrome://extensions`, dans `ALLOWED_ORIGINS=chrome-extension://<identifiant>`.
+Côté serveur, toute extension est acceptée par défaut, puisque c'est le jeton qui authentifie. Pour n'accepter que l'extension VineNote, renseigner son identifiant dans `ALLOWED_ORIGINS=chrome-extension://llingakjpdalhlgnedpeameecpkdnoce`.
 
-L'extension n'a pas d'identifiant imposé : le navigateur lui en attribue un à l'installation.
+L'extension porte une identité fixe : la clé publique de son manifeste (`key`) donne au navigateur le même identifiant, `llingakjpdalhlgnedpeameecpkdnoce`, quel que soit le dossier d'où elle est chargée. Ses réglages sont donc conservés d'une version à l'autre, même décompressée ailleurs. Cette clé ne doit jamais changer : tous les utilisateurs perdraient leurs réglages.
 
 ## Où est le jeton
 

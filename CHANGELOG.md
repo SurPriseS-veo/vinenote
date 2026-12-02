@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.1.1
+
+- **Extension, réglages conservés** : l'extension porte désormais une identité fixe. Ses réglages ne sont plus perdus quand elle est chargée depuis un autre dossier, ce qui arrivait à chaque mise à jour décompressée ailleurs. En passant à cette version, l'adresse du serveur et le jeton sont à saisir une dernière fois.
+
 ## 2.1.0
 
 - **Extension fournie par l'instance** : Paramètres → Extension et agents IA → Installer l'extension du navigateur. L'instance propose l'extension dans sa propre version, avec les étapes d'installation ; il n'est plus nécessaire de récupérer le code du projet.
