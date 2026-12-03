@@ -2,21 +2,35 @@ import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:web/web.dart' as web;
 
-/// Bouton retour du téléphone dans la PWA.
+/// Gestion fiable du bouton retour du navigateur (PC, mobile et PWA).
 ///
-/// Flutter ajoute son entrée d'historique au démarrage, avant tout appui de
-/// l'utilisateur. Firefox et Chrome sautent ces entrées « sans interaction » :
-/// le retour quittait l'appli sans que Flutter ne le voie. Ici, l'entrée de
-/// garde est ajoutée pendant un appui réel, et chaque retour est transmis à
-/// Flutter (fiche, fenêtre, filtre…) avant de remettre la garde en place.
+/// Chrome et Firefox appliquent la « History Manipulation Intervention » :
+/// tout appel à `history.pushState` effectué sans geste utilisateur actif
+/// (comme `pointerdown` sur écran tactile, ou un rappel `popstate` / `Timer`)
+/// marque l'entrée précédente comme « à sauter » au prochain retour arrière,
+/// ce qui éjecte l'utilisateur hors de l'application.
+///
+/// Règles appliquées ici :
+/// 1. Ne jamais appeler `pushState` sans activation utilisateur réelle
+///    (`navigator.userActivation.isActive`, sur `pointerup` / `click` / `keydown`).
+/// 2. Ne jamais appeler `pushState` dans `popstate` ni dans un `Timer`, et au
+///    plus une fois par geste utilisateur.
+/// 3. Synchroniser chaque route Flutter empilée (fiche mobile, Paramètres,
+///    Filtres, boîtes de dialogue) via [navigatorObserver] afin que plusieurs
+///    retours arrière consécutifs ferment chaque niveau sans quitter l'appli.
 class WebBackGuard {
-  static const String _tag = 'vinenote-back-guard';
+  static const String _prefix = 'vinenote-back:';
   static bool _installed = false;
-  static bool _holding = false;
-  static Timer? _holdTimer;
+  static int _currentDepth = 0;
+  static int _silentPops = 0;
+  static bool _poppingFromBrowser = false;
+  static bool _pushedInGesture = false;
+
+  static final NavigatorObserver navigatorObserver = _WebBackNavigatorObserver();
 
   /// À appeler tout au début de main(), avant runApp.
   static void install() {
@@ -24,37 +38,87 @@ class WebBackGuard {
     _installed = true;
     // Désactive la gestion d'historique du moteur Flutter : on la fait ici.
     setUrlStrategy(null);
+    _currentDepth = _readDepth();
     web.window.addEventListener('popstate', _onPopState.toJS);
-    // La garde n'est fiable que si elle naît d'une vraie interaction.
-    for (final type in const ['pointerdown', 'keydown']) {
-      web.window.addEventListener(type, _onUserActivation.toJS, true.toJS);
+    // Phase de bouillonnement (capture = false) : laisse d'abord Flutter
+    // empiler une éventuelle route (Navigator.push), puis pose la garde de
+    // base si aucun pushState n'a déjà eu lieu pendant ce geste.
+    for (final type in const ['pointerup', 'click', 'keydown']) {
+      web.window.addEventListener(type, _onUserActivation.toJS);
     }
   }
 
-  static bool get _onGuard {
+  static int _readDepth() {
     final state = web.window.history.state;
-    return state != null &&
-        state.isA<JSString>() &&
-        (state as JSString).toDart == _tag;
+    if (state == null || !state.isA<JSString>()) return 0;
+    final raw = (state as JSString).toDart;
+    if (!raw.startsWith(_prefix)) return 0;
+    return int.tryParse(raw.substring(_prefix.length)) ?? 0;
   }
 
-  static void _pushGuard() {
-    if (_onGuard) return;
-    web.window.history.pushState(_tag.toJS, '');
+  static bool get _hasUserActivation {
+    try {
+      return web.window.navigator.userActivation.isActive;
+    } catch (_) {
+      // Navigateur ancien sans UserActivation API : on s'appuie sur l'événement.
+      return true;
+    }
+  }
+
+  static bool _pushNextEntry() {
+    if (!_installed || !_hasUserActivation || _pushedInGesture || _silentPops > 0) {
+      return false;
+    }
+    final nextDepth = _currentDepth + 1;
+    web.window.history.pushState('$_prefix$nextDepth'.toJS, '');
+    _currentDepth = nextDepth;
+    _pushedInGesture = true;
+    // Autorise le prochain geste utilisateur à pousser une nouvelle entrée.
+    scheduleMicrotask(() => _pushedInGesture = false);
+    return true;
   }
 
   static void _onUserActivation(web.Event _) {
-    if (_holding) {
-      // L'utilisateur reprend la main : il ne voulait pas quitter.
-      _holdTimer?.cancel();
-      _holding = false;
+    // Sur l'entrée de base (profondeur 0), le premier geste réel pose une
+    // garde unique afin que le bouton retour reste dans l'application.
+    if (_currentDepth == 0) {
+      _pushNextEntry();
     }
-    _pushGuard();
+  }
+
+  /// Appelé par [navigatorObserver] quand une route (fiche, réglages, modale)
+  /// est empilée au-dessus de l'écran principal.
+  static bool _onRoutePushed() {
+    if (!_installed) return false;
+    return _pushNextEntry();
+  }
+
+  /// Appelé par [navigatorObserver] quand une route suivie se ferme.
+  /// Si la fermeture vient d'un bouton interne (pas du bouton retour du
+  /// navigateur), on recule silencieusement d'un cran dans l'historique.
+  static void _onRoutePopped() {
+    if (!_installed || _poppingFromBrowser) return;
+    if (_currentDepth <= 0) return;
+    _silentPops++;
+    web.window.history.back();
   }
 
   static void _onPopState(web.PopStateEvent event) {
-    if (_onGuard) return; // Retour « avant » vers la garde : rien à faire.
-    // Retour arrière : on est revenu sur l'entrée de base. Flutter décide.
+    final newDepth = _readDepth();
+    if (_silentPops > 0) {
+      _silentPops--;
+      _currentDepth = newDepth;
+      return;
+    }
+    if (newDepth >= _currentDepth) {
+      // Navigation « suivant » : on synchronise simplement la profondeur.
+      _currentDepth = newDepth;
+      return;
+    }
+
+    // Retour arrière réel : on transmet à Flutter sans rappeler pushState ici.
+    _currentDepth = newDepth;
+    _poppingFromBrowser = true;
     final message = const JSONMethodCodec().encodeMethodCall(
       const MethodCall('popRoute'),
     );
@@ -62,21 +126,42 @@ class WebBackGuard {
       SystemChannels.navigation.name,
       message,
       (_) {
-        if (!_holding) _pushGuard();
+        _poppingFromBrowser = false;
       },
     );
   }
 
-  /// Écran principal sans rien à fermer : on laisse l'historique sur l'entrée
-  /// de base pendant [window]. Un second retour quitte alors l'appli.
-  static void holdForExit(Duration window) {
-    _holding = true;
-    _holdTimer?.cancel();
-    _holdTimer = Timer(window, () {
-      _holding = false;
-      _pushGuard();
-    });
-  }
+  /// Conservé pour compatibilité avec l'écran principal : comme aucun pushState
+  /// n'est fait sans geste utilisateur, on reste déjà sur l'entrée de base
+  /// jusqu'au prochain clic/appui de l'utilisateur (un second retour immédiat
+  /// quitte donc l'application).
+  static void holdForExit(Duration window) {}
 
   static bool get isActive => _installed;
+}
+
+class _WebBackNavigatorObserver extends NavigatorObserver {
+  final Set<Route<dynamic>> _trackedRoutes = <Route<dynamic>>{};
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null) return;
+    if (WebBackGuard._onRoutePushed()) {
+      _trackedRoutes.add(route);
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_trackedRoutes.remove(route)) {
+      WebBackGuard._onRoutePopped();
+    }
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_trackedRoutes.remove(route)) {
+      WebBackGuard._onRoutePopped();
+    }
+  }
 }

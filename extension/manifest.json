@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VineNote — Synchronisation Amazon Vine",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "Synchronisez vos commandes et avis Amazon Vine avec votre serveur VineNote.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwaNWajPlbYb7zMbGTkCLqDKJuA8bWe4OGevOWr/jroi3rO/FAa69E2AvuXX8Nte4o075qMzPbV40tmQu5FeqOla0HKcYbG/hx6DbISUT7zqUg6rILmz1M95xUMmfcVdlFRSJK9cj72XzwUb2Gx0TgPGY7AN3tbALxx/nixVvi7SkSP7a4AwjIPPvjSbcEe1vEJgTRSaXdTtalbGvtVrXY3NyAb6fMd5RQ5l7ArL5RzAnBBjVCVXk5XSo89VJY9YmC2QaB+d0I9pGE4TALgYaVzVDa9lwKXdzC+8hHL+iit3pYiJQZCohh1JI3JnXdTx6ODpjPzE1oP93vRd4ej7ZJwIDAQAB",
   "permissions": [

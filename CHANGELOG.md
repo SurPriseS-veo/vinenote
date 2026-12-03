@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.5.1
+
+- **Bouton retour du navigateur (Web / PWA)** : corrige la sortie involontaire de l'application au retour arrière (en particulier sur mobile et après un premier retour). L'historique n'est désormais modifié que sur une vraie activation utilisateur (`pointerup` / `click` / `keydown`) et reste synchronisé avec chaque fiche mobile, écran Paramètres ou fenêtre ouverte.
+
 ## 2.5.0
 
 - **Interface allégée** : barre supérieure unique sans doublon (statut Vine et valeur ETV regroupés dans l'en-tête), remplacement des 11 puces par **3 onglets métier** (*À faire*, *IA prêts*, *Tous*) et un menu **Filtres** groupé (*Étape précise* et *Devenir du produit*) avec pilules amovibles.

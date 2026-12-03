@@ -44,6 +44,7 @@ class VineApp extends StatelessWidget {
         fontFamily: '-apple-system',
         useMaterial3: true,
       ),
+      navigatorObservers: [WebBackGuard.navigatorObserver],
       home: home ?? const AuthGate(),
     );
   }
