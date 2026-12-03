@@ -110,4 +110,27 @@ void main() {
     expect(find.text('IA en attente'), findsOneWidget);
     expect(find.text('Avis IA prêt'), findsOneWidget);
   });
+
+  testWidgets('AiReviewSection collapses empty prompt when collapsiblePrompt is true', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AiReviewSection(
+              item: _item(),
+              collapsiblePrompt: true,
+              onUpdate: ({requested, prompt, aiReview}) async => _item(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Ajouter une consigne ponctuelle (facultatif)'), findsOneWidget);
+
+    await tester.tap(find.text('Ajouter une consigne ponctuelle (facultatif)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+  });
 }

@@ -10,6 +10,7 @@ class ReviewEditor extends StatefulWidget {
   final Future<void> Function(String review, int rating, List<String> pros, List<String> cons) onSave;
   final Function(VineStatus newStatus)? onStatusChanged;
   final Future<int> Function(VineItem item, {void Function(int current, int total)? onProgress}) downloadPhotos;
+  final bool showPhotoDownload;
 
   const ReviewEditor({
     super.key,
@@ -17,6 +18,7 @@ class ReviewEditor extends StatefulWidget {
     required this.onSave,
     this.onStatusChanged,
     this.downloadPhotos = downloadItemPhotos,
+    this.showPhotoDownload = true,
   });
 
   @override
@@ -283,7 +285,7 @@ class _ReviewEditorState extends State<ReviewEditor> with WidgetsBindingObserver
               ),
             ),
             // Les photos du test, prêtes à joindre à l'avis Amazon
-            if (widget.item.photoIds.isNotEmpty)
+            if (widget.showPhotoDownload && widget.item.photoIds.isNotEmpty)
               OutlinedButton.icon(
                 onPressed: _downloadingPhotos ? null : _downloadPhotos,
                 icon: _downloadingPhotos

@@ -27,6 +27,7 @@ FakeApi _instance() => FakeApi()
   ..on('GET /v1/me', (_) => {'user': adminJson})
   ..on('GET /v1/household', (_) => {'name': 'Foyer test', 'accountStats': null})
   ..on('GET /v1/items', (_) => {'items': [_item], 'nextCursor': null})
+  ..on('GET /v1/items/B0TEST0001', (_) => _item)
   ..on('GET /v1/items/counts', (_) => {
     'total': 1,
     'ordered': 0,
@@ -91,6 +92,51 @@ void main() {
     expect(store.token, isNull);
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.text('Se connecter'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Les onglets principaux, le menu Filtres et les onglets de fiche fonctionnent sans débordement', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final api = _instance();
+    final auth = AuthService(store: MemoryStore(server: FakeApi.origin, token: _session), web: false);
+    await tester.pumpWidget(VineApp(home: AuthGate(auth: auth)));
+    await tester.pump();
+    await tester.pump();
+
+    // 3 onglets métier + bouton Filtres
+    expect(find.text('À faire'), findsOneWidget);
+    expect(find.text('IA prêts'), findsOneWidget);
+    expect(find.text('Tous'), findsOneWidget);
+    expect(find.text('Filtres'), findsOneWidget);
+
+    // 3 onglets de la fiche détail sur grand écran
+    expect(find.text('Avis & IA'), findsOneWidget);
+    expect(find.text('Photos (0)'), findsOneWidget);
+    expect(find.text('Devenir & Infos'), findsOneWidget);
+
+    // Ouverture du menu Filtres et sélection d'une étape précise
+    await tester.tap(find.text('Filtres'));
+    await tester.pumpAndSettle();
+    expect(find.text('Affiner la liste'), findsOneWidget);
+    await tester.tap(find.text('Validé'));
+    await tester.pumpAndSettle();
+
+    // Pilule du filtre secondaire actif + réinitialisation au clic
+    expect(find.text('Validé'), findsOneWidget);
+    await tester.tap(find.text('Validé'));
+    await tester.pump();
+    await tester.pump();
+
+    // Changement d'onglet dans la fiche détail
+    await tester.tap(find.text('Devenir & Infos'));
+    await tester.pump();
+    expect(find.text('Informations Amazon'), findsOneWidget);
+
+    expect(api.count('GET /v1/items'), greaterThanOrEqualTo(1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

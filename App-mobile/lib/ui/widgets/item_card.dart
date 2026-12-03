@@ -5,7 +5,7 @@ import '../../models/vine_item.dart';
 import '../../core/utils/image_utils.dart';
 
 class ItemCard extends StatelessWidget {
-  static final DateFormat _dateFormat = DateFormat('dd/MM/yyyy');
+  static final DateFormat _shortDateFormat = DateFormat('dd/MM');
 
   final VineItem item;
   final bool isSelected;
@@ -18,341 +18,237 @@ class ItemCard extends StatelessWidget {
     required this.onTap,
   });
 
-  Color _getStatusColor(VineStatus status) {
+  static Color statusColor(VineStatus status) {
     switch (status) {
       case VineStatus.ordered:
-        return Colors.blue;
+        return const Color(0xFF3B82F6);
       case VineStatus.received:
-        return Colors.cyan;
+        return const Color(0xFF06B6D4);
       case VineStatus.testing:
-        return Colors.orange;
+        return const Color(0xFFF97316);
       case VineStatus.reviewed:
-        return const Color(0xFF10B981); // Emerald
+        return const Color(0xFF10B981);
       case VineStatus.validated:
-        return const Color(0xFF8B5CF6); // Violet
+        return const Color(0xFF8B5CF6);
     }
+  }
+
+  Widget? _buildContextBadge() {
+    if (item.hasAiReviewRequest) {
+      return _pill(
+        color: const Color(0xFFF59E0B),
+        textColor: const Color(0xFFFBBF24),
+        icon: Icons.schedule_rounded,
+        label: 'IA en attente',
+      );
+    }
+    if (item.isAiReviewReadyToPost) {
+      return _pill(
+        color: const Color(0xFF8B5CF6),
+        textColor: const Color(0xFFA78BFA),
+        icon: Icons.auto_awesome_rounded,
+        label: 'Avis IA prêt',
+      );
+    }
+    if (item.isSold) {
+      final amount = item.formattedResalePrice;
+      return _pill(
+        color: const Color(0xFF8B5CF6),
+        textColor: const Color(0xFFA78BFA),
+        icon: Icons.sell_rounded,
+        label: amount.isNotEmpty ? 'Vendu $amount' : 'Vendu',
+      );
+    }
+    if (item.isDonated) {
+      return _pill(
+        color: const Color(0xFFEC4899),
+        textColor: const Color(0xFFF472B6),
+        icon: Icons.card_giftcard_rounded,
+        label: 'Donné',
+      );
+    }
+    return null;
+  }
+
+  Widget _pill({
+    required Color color,
+    required Color textColor,
+    required IconData icon,
+    required String label,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 10, color: textColor),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _getStatusColor(item.status);
+    final color = statusColor(item.status);
+    final contextBadge = _buildContextBadge();
 
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      color: isSelected ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
-      shape: RoundedRectangleBorder(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: isSelected ? const Color(0xFF1E293B) : const Color(0xFF0B1120).withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(10),
-        side: BorderSide(
-          color: isSelected ? const Color(0xFF10B981) : const Color(0xFF1E293B),
-          width: isSelected ? 1.5 : 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Miniature Amazon
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Container(
-                  width: 54,
-                  height: 54,
-                  color: Colors.white,
-                  child: item.imageUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          imageUrl: getOptimizedAmazonImageUrl(item.imageUrl, size: 160),
-                          fit: BoxFit.contain,
-                          memCacheWidth: (54 * MediaQuery.devicePixelRatioOf(context)).round(),
-                          placeholder: (_, _) => const Center(
-                            child: SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 1.5, color: Color(0xFF10B981)),
-                            ),
-                          ),
-                          errorWidget: (_, _, _) => const Icon(Icons.shopping_bag_outlined, color: Colors.black26),
-                        )
-                      : const Icon(Icons.shopping_bag_outlined, color: Colors.black26),
-                ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isSelected ? const Color(0xFF10B981) : const Color(0xFF1E293B),
+                width: isSelected ? 1.4 : 1,
               ),
-              const SizedBox(width: 12),
-
-              // Contenu
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Titre
-                    Text(
-                      item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        height: 1.25,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-
-                    // Badges ASIN + Statut + Prix + Qualité
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        // ASIN
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF334155),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            item.asin,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-
-                        // Statut
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: statusColor.withValues(alpha: 0.4), width: 0.8),
-                          ),
-                          child: Text(
-                            item.status.label,
-                            style: TextStyle(
-                              color: statusColor,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-
-                        // Prix / Juste valeur marchande
-                        if (item.price.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4), width: 0.8),
-                            ),
-                            child: Text(
-                              item.price,
-                              style: const TextStyle(
-                                color: Color(0xFF34D399),
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Miniature Amazon 48x48
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    color: Colors.white,
+                    child: item.imageUrl.isNotEmpty
+                        ? CachedNetworkImage(
+                            imageUrl: getOptimizedAmazonImageUrl(item.imageUrl, size: 160),
+                            fit: BoxFit.contain,
+                            memCacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).round(),
+                            placeholder: (_, _) => const Center(
+                              child: SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.5,
+                                  color: Color(0xFF10B981),
+                                ),
                               ),
                             ),
-                          ),
-
-                        // Badge Avis IA (en attente ou prêt)
-                        if (item.hasAiReviewRequest)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.5), width: 0.8),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.schedule_rounded, size: 10, color: Color(0xFFFBBF24)),
-                                SizedBox(width: 3),
-                                Text(
-                                  'IA en attente',
-                                  style: TextStyle(
-                                    color: Color(0xFFFBBF24),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
+                            errorWidget: (_, _, _) =>
+                                const Icon(Icons.shopping_bag_outlined, color: Colors.black26, size: 22),
                           )
-                        else if (item.isAiReviewReadyToPost)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF8B5CF6).withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFF8B5CF6).withValues(alpha: 0.55), width: 0.8),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.auto_awesome_rounded, size: 10, color: Color(0xFFA78BFA)),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Avis IA prêt',
-                                  style: TextStyle(
-                                    color: Color(0xFFA78BFA),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                        // Badge Revente (si vendu)
-                        if (item.isSold)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFF8B5CF6).withValues(alpha: 0.6), width: 0.8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.sell_rounded, size: 10, color: Color(0xFFA78BFA)),
-                                const SizedBox(width: 3),
-                                Text(
-                                  "Vendu ${item.formattedResalePrice.isNotEmpty ? item.formattedResalePrice : ''}${item.resalePlatform.isNotEmpty ? ' (${item.resalePlatform})' : ''}",
-                                  style: const TextStyle(
-                                    color: Color(0xFFA78BFA),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                        // Badge Don (si donné)
-                        if (item.isDonated)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEC4899).withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: const Color(0xFFEC4899).withValues(alpha: 0.6), width: 0.8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.card_giftcard_rounded, size: 10, color: Color(0xFFF472B6)),
-                                const SizedBox(width: 3),
-                                Text(
-                                  "Donné${item.dispositionRecipient.isNotEmpty ? ' (${item.dispositionRecipient})' : ''}",
-                                  style: const TextStyle(
-                                    color: Color(0xFFF472B6),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                        // Évaluation de la note de qualité Vine (si présente)
-                        if (item.qualityRating.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: item.qualityRating.toLowerCase().contains('excellent')
-                                  ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                                  : const Color(0xFF38BDF8).withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: item.qualityRating.toLowerCase().contains('excellent')
-                                    ? const Color(0xFF10B981).withValues(alpha: 0.4)
-                                    : const Color(0xFF38BDF8).withValues(alpha: 0.4),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  item.qualityRating.toLowerCase().contains('excellent')
-                                      ? Icons.star_rounded
-                                      : Icons.hourglass_top_rounded,
-                                  size: 11,
-                                  color: item.qualityRating.toLowerCase().contains('excellent')
-                                      ? const Color(0xFF34D399)
-                                      : const Color(0xFF38BDF8),
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  item.qualityRating,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: item.qualityRating.toLowerCase().contains('excellent')
-                                        ? const Color(0xFF34D399)
-                                        : const Color(0xFF38BDF8),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-
-                    // Ligne basse : Date et indicateurs
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _dateFormat.format(item.orderDate),
-                          style: const TextStyle(color: Colors.white38, fontSize: 11),
-                        ),
-                        Row(
-                          children: [
-                            if (item.photoIds.isNotEmpty)
-                              Row(
-                                children: [
-                                  const Icon(Icons.camera_alt_outlined, size: 12, color: Colors.white60),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    "${item.photoIds.length}",
-                                    style: const TextStyle(color: Colors.white60, fontSize: 11),
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                              ),
-                            // Étoiles de note
-                            Row(
-                              children: List.generate(5, (i) {
-                                final isFilled = item.rating > 0 && i < item.rating;
-                                return Icon(
-                                  isFilled ? Icons.star_rounded : Icons.star_outline_rounded,
-                                  size: 13,
-                                  color: isFilled ? Colors.amber : Colors.white24,
-                                );
-                              }),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
+                        : const Icon(Icons.shopping_bag_outlined, color: Colors.black26, size: 22),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 10),
+
+                // Contenu épuré
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      item.status.label,
+                                      style: const TextStyle(
+                                        color: Color(0xFFCBD5E1),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                ?contextBadge,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _shortDateFormat.format(item.orderDate),
+                                style: const TextStyle(
+                                  color: Colors.white38,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              if (item.photoIds.isNotEmpty) ...[
+                                const SizedBox(width: 7),
+                                const Icon(Icons.camera_alt_outlined, size: 12, color: Colors.white54),
+                                const SizedBox(width: 2),
+                                Text(
+                                  '${item.photoIds.length}',
+                                  style: const TextStyle(color: Colors.white54, fontSize: 11),
+                                ),
+                              ],
+                              if (item.rating > 0) ...[
+                                const SizedBox(width: 7),
+                                const Icon(Icons.star_rounded, size: 13, color: Colors.amber),
+                                const SizedBox(width: 1),
+                                Text(
+                                  '${item.rating}',
+                                  style: const TextStyle(
+                                    color: Colors.amber,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

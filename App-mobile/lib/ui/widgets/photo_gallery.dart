@@ -271,34 +271,30 @@ class _PhotoGalleryState extends State<PhotoGallery> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-
-        // Encart explicatif : où sont les photos, et ce qu'un nettoyage en a fait
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B).withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF334155)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.info_outline_rounded, size: 16, color: Color(0xFF10B981)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  purged
-                      ? "Photos retirées lors d'un nettoyage — fiche et avis conservés."
-                      : "Photos conservées sur votre serveur. L'administrateur peut nettoyer celles des articles validés depuis longtemps.",
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: purged ? Colors.amberAccent : Colors.white60,
+        // Encart explicatif affiché uniquement si les photos ont été retirées lors d'un nettoyage.
+        if (purged) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B).withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.45)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline_rounded, size: 16, color: Colors.amberAccent),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    "Photos retirées lors d'un nettoyage — fiche et avis conservés.",
+                    style: TextStyle(fontSize: 11, color: Colors.amberAccent),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 12),
 
         // État de chargement / progression de l'envoi

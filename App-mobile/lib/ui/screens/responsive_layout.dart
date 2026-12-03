@@ -6,13 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
-import '../../models/app_user.dart';
-import '../../models/vine_item.dart';
-import '../../models/household.dart';
 import '../../core/api/api_client.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/items_service.dart';
 import '../../core/utils/web_back_guard.dart';
+import '../../models/app_user.dart';
+import '../../models/household.dart';
+import '../../models/vine_item.dart';
 import '../widgets/icon_text.dart';
 import '../widgets/item_card.dart';
 import '../widgets/item_detail_panel.dart';
@@ -47,66 +47,40 @@ enum PricePeriod {
   }
 }
 
-enum VineFilter {
-  all,
-  pendingReview,
-  aiReviewReady,
-  ordered,
-  received,
-  testing,
-  reviewed,
-  validated,
-  sold,
-  donated;
+enum PrimaryTab {
+  pending,
+  aiReady,
+  all;
 
   String get label {
     switch (this) {
-      case VineFilter.all:
+      case PrimaryTab.pending:
+        return 'À faire';
+      case PrimaryTab.aiReady:
+        return 'IA prêts';
+      case PrimaryTab.all:
         return 'Tous';
-      case VineFilter.pendingReview:
-        return 'Avis à faire';
-      case VineFilter.aiReviewReady:
-        return 'Avis IA prêts';
-      case VineFilter.ordered:
-        return 'Commandé';
-      case VineFilter.received:
-        return 'Reçu';
-      case VineFilter.testing:
-        return 'En test';
-      case VineFilter.reviewed:
-        return 'Avis rédigé';
-      case VineFilter.validated:
-        return 'Validé';
-      case VineFilter.sold:
-        return 'Vendu';
-      case VineFilter.donated:
-        return 'Donné';
-    }
-  }
-
-  VineStatus? get status {
-    switch (this) {
-      case VineFilter.ordered:
-        return VineStatus.ordered;
-      case VineFilter.received:
-        return VineStatus.received;
-      case VineFilter.testing:
-        return VineStatus.testing;
-      case VineFilter.reviewed:
-        return VineStatus.reviewed;
-      case VineFilter.validated:
-        return VineStatus.validated;
-      default:
-        return null;
     }
   }
 }
 
-class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with WidgetsBindingObserver {
+typedef _FeedKey = ({
+  PrimaryTab tab,
+  VineStatus? status,
+  ProductDisposition? disposition,
+});
+
+class _ResponsiveMainScreenState extends State<ResponsiveMainScreen>
+    with WidgetsBindingObserver {
   static final NumberFormat _currencyFormat = NumberFormat.currency(
     locale: 'fr_FR',
     symbol: '€',
     decimalDigits: 2,
+  );
+  static final NumberFormat _compactCurrencyFormat = NumberFormat.currency(
+    locale: 'fr_FR',
+    symbol: '€',
+    decimalDigits: 0,
   );
 
   final ItemsService _itemsService = ItemsService();
@@ -116,7 +90,10 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
   StreamSubscription<StatusCounts>? _pulseSub;
   StreamSubscription<ApiException>? _pulseFailureSub;
   String? _serverMarker;
-  VineFilter _selectedFilter = VineFilter.all;
+
+  PrimaryTab _primaryTab = PrimaryTab.pending;
+  VineStatus? _statusFilter;
+  ProductDisposition? _dispositionFilter;
   String? _selectedItemId;
   String _searchQuery = '';
   PricePeriod _selectedPricePeriod = PricePeriod.allTime;
@@ -124,7 +101,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
   // Pagination dynamique
   int _currentLimit = 50;
   ItemsFeed? _feed;
-  final ItemsFeedCache<VineFilter> _feeds = ItemsFeedCache();
+  final ItemsFeedCache<_FeedKey> _feeds = ItemsFeedCache();
   StreamSubscription<ItemMutation>? _mutationSub;
   Timer? _countsTimer;
   Timer? _searchDebounce;
@@ -136,6 +113,15 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
   int _aiReviewReadyCount = 0;
   Stream<List<VineItem>>? _itemsStream;
   bool _isRefreshing = false;
+
+  bool get _hasSecondaryFilter =>
+      _statusFilter != null || _dispositionFilter != null;
+
+  _FeedKey get _currentFeedKey => (
+    tab: _statusFilter != null ? PrimaryTab.all : _primaryTab,
+    status: _statusFilter,
+    disposition: _dispositionFilter,
+  );
 
   Future<void> _refreshData() async {
     if (_isRefreshing) return;
@@ -154,7 +140,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                   size: 18,
                 ),
                 SizedBox(width: 8),
-                Text("Commandes et compteurs actualisés !"),
+                Text('Commandes et compteurs actualisés !'),
               ],
             ),
             backgroundColor: Color(0xFF1E293B),
@@ -166,7 +152,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Actualisation impossible. Réessayez.")),
+          const SnackBar(content: Text('Actualisation impossible. Réessayez.')),
         );
       }
     } finally {
@@ -182,11 +168,9 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     WidgetsBinding.instance.addObserver(this);
     _updateItemsStream();
     _loadHousehold().catchError((Object _) {
-      // Nom du foyer et statut Vine indisponibles : la liste reste utilisable, « Actualiser » réessaie.
+      // Nom du foyer et statut Vine indisponibles : la liste reste utilisable.
     });
     _loadCounts();
-    // Le serveur est relu toutes les vingt secondes : compteurs à jour, et repère que
-    // suivent les listes pour ne relire que les articles changés.
     _pulseSub = ServerPulse.instance.stream.listen((counts) {
       if (!mounted) return;
       final changed = _serverMarker != null && counts.marker != _serverMarker;
@@ -196,7 +180,6 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
         _aiReviewReadyCount = counts.aiReviewReady;
         _countsError = null;
       });
-      // Un import de l'extension peut aussi avoir relevé le statut du compte Vine.
       if (changed) {
         _loadHousehold().catchError((Object _) {
           // Sans gravité : le prochain changement ou « Actualiser » le relira.
@@ -204,9 +187,13 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
       }
     });
     _pulseFailureSub = ServerPulse.instance.failures.listen((_) {
-      if (mounted) setState(() => _countsError = 'Compteurs indisponibles. Actualisez pour réessayer.');
+      if (mounted) {
+        setState(
+          () => _countsError =
+              'Compteurs indisponibles. Actualisez pour réessayer.',
+        );
+      }
     });
-    // Modification faite sur cet appareil : les listes l'appliquent d'elles-mêmes, seuls les compteurs sont à relire.
     _mutationSub = ItemsService.changes.listen((change) {
       if (change.affectsCounts) {
         _countsTimer?.cancel();
@@ -215,12 +202,12 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     });
   }
 
-  // Application en arrière-plan : plus aucune requête jusqu'à son retour.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ServerPulse.instance.resume();
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       ServerPulse.instance.pause();
     }
   }
@@ -269,20 +256,23 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     }
   }
 
-  /// Retour du téléphone sur l'écran principal : on vide la recherche, puis on
-  /// revient à « Tous », et seulement ensuite on quitte (après un second appui).
+  /// Retour du téléphone sur l'écran principal : vide la recherche, puis les
+  /// filtres secondaires, puis revient à « À faire », puis quitte au 2e appui.
   void _handleBack() {
     if (_searchController.text.isNotEmpty || _searchQuery.isNotEmpty) {
       FocusManager.instance.primaryFocus?.unfocus();
       _clearSearch();
       return;
     }
-    if (_selectedFilter != VineFilter.all) {
-      _onFilterSelected(VineFilter.all);
+    if (_hasSecondaryFilter) {
+      _resetSecondaryFilters();
+      return;
+    }
+    if (_primaryTab != PrimaryTab.pending) {
+      _selectPrimaryTab(PrimaryTab.pending);
       return;
     }
     if (WebBackGuard.isActive) {
-      // PWA : le navigateur fera quitter au second retour dans les 2 s.
       WebBackGuard.holdForExit(const Duration(seconds: 2));
     } else {
       final now = DateTime.now();
@@ -295,10 +285,12 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(
-        content: Text('Appuyez à nouveau sur retour pour quitter'),
-        duration: Duration(seconds: 2),
-      ));
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Appuyez à nouveau sur retour pour quitter'),
+          duration: Duration(seconds: 2),
+        ),
+      );
   }
 
   void _updateItemsStream({bool reset = false}) {
@@ -307,27 +299,27 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     if (reset) {
       unawaited(_feeds.clear());
     }
-    _feed = _feeds.activate(_selectedFilter, () => _itemsService.openItems(
-      filterStatus: _selectedFilter.status,
-      pendingOnly: _selectedFilter == VineFilter.pendingReview,
-      aiReviewReadyOnly: _selectedFilter == VineFilter.aiReviewReady,
-      pageSize: _currentLimit,
-      disposition: _selectedFilter == VineFilter.sold
-          ? ProductDisposition.sold
-          : _selectedFilter == VineFilter.donated
-          ? ProductDisposition.donated
-          : null,
-    ));
+    final key = _currentFeedKey;
+    _feed = _feeds.activate(
+      key,
+      () => _itemsService.openItems(
+        filterStatus: key.status,
+        pendingOnly: key.status == null && key.tab == PrimaryTab.pending,
+        aiReviewReadyOnly: key.status == null && key.tab == PrimaryTab.aiReady,
+        disposition: key.disposition,
+        pageSize: _currentLimit,
+      ),
+    );
     final activeFeed = _feed!;
     String? previousSignature;
     _itemsStream = _feed!.stream.map((items) {
-      // Les pages ajoutées ne changent pas les compteurs du foyer.
       final signature = items
           .take(_currentLimit)
           .map((item) => '${item.id}:${item.status.name}')
           .join('|');
       if (identical(_feed, activeFeed) &&
-          previousSignature != null && signature != previousSignature) {
+          previousSignature != null &&
+          signature != previousSignature) {
         _countsTimer?.cancel();
         _countsTimer = Timer(const Duration(seconds: 2), _loadCounts);
       }
@@ -360,114 +352,47 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     }
   }
 
-  void _onFilterSelected(VineFilter filter) {
-    if (_selectedFilter == filter) return;
+  void _selectPrimaryTab(PrimaryTab tab) {
+    if (_primaryTab == tab && _statusFilter == null) return;
     setState(() {
-      _selectedFilter = filter;
+      _primaryTab = tab;
+      _statusFilter = null;
       _selectedItemId = null;
       _updateItemsStream();
     });
   }
 
-  int get _mobileNavigationIndex => switch (_selectedFilter) {
-    VineFilter.all => 0,
-    VineFilter.pendingReview => 1,
-    VineFilter.validated => 2,
-    _ => 3,
-  };
-
-  void _showMobileFilters() {
-    const filters = <(VineFilter, String, IconData)>[
-      (VineFilter.aiReviewReady, 'Avis IA prêts', Icons.auto_awesome_rounded),
-      (VineFilter.ordered, 'Commandé', Icons.shopping_bag_outlined),
-      (VineFilter.received, 'Reçu', Icons.inventory_2_outlined),
-      (VineFilter.testing, 'En test', Icons.science_outlined),
-      (VineFilter.reviewed, 'Avis rédigé', Icons.edit_note_rounded),
-      (VineFilter.sold, 'Vendu', Icons.sell_outlined),
-      (VineFilter.donated, 'Donné', Icons.card_giftcard_outlined),
-    ];
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: const Color(0xFF1E293B),
-      builder: (sheetContext) => SafeArea(
-        child: SizedBox(
-          height: math.min(MediaQuery.sizeOf(sheetContext).height * 0.7, 520),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Text(
-                  'Filtrer les articles',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: filters.length,
-                  itemBuilder: (context, index) {
-                    final (filter, label, icon) = filters[index];
-                    return ListTile(
-                      leading: Icon(icon, color: const Color(0xFF34D399)),
-                      title: Text(label),
-                      trailing: _selectedFilter == filter
-                          ? const Icon(
-                              Icons.check_rounded,
-                              color: Color(0xFF34D399),
-                            )
-                          : null,
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _onFilterSelected(filter);
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  void _toggleStatusFilter(VineStatus? status) {
+    final next = _statusFilter == status ? null : status;
+    setState(() {
+      _statusFilter = next;
+      if (next != null) _primaryTab = PrimaryTab.all;
+      _selectedItemId = null;
+      _updateItemsStream();
+    });
   }
 
-  Widget _buildMobileNavigation() => NavigationBar(
-    selectedIndex: _mobileNavigationIndex,
-    backgroundColor: const Color(0xFF0F172A),
-    indicatorColor: const Color(0xFF10B981).withValues(alpha: 0.22),
-    onDestinationSelected: (index) {
-      if (index == 3) {
-        _showMobileFilters();
-      } else {
-        _onFilterSelected(
-          [
-            VineFilter.all,
-            VineFilter.pendingReview,
-            VineFilter.validated,
-          ][index],
-        );
+  void _toggleDispositionFilter(ProductDisposition? disposition) {
+    final next = _dispositionFilter == disposition ? null : disposition;
+    setState(() {
+      _dispositionFilter = next;
+      if (next != null && _primaryTab != PrimaryTab.all) {
+        _primaryTab = PrimaryTab.all;
       }
-    },
-    destinations: const [
-      NavigationDestination(
-        icon: Icon(Icons.inventory_2_outlined),
-        selectedIcon: Icon(Icons.inventory_2_rounded),
-        label: 'Articles',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.rate_review_outlined),
-        selectedIcon: Icon(Icons.rate_review_rounded),
-        label: 'À faire',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.verified_outlined),
-        selectedIcon: Icon(Icons.verified_rounded),
-        label: 'Validés',
-      ),
-      NavigationDestination(icon: Icon(Icons.tune_rounded), label: 'Filtres'),
-    ],
-  );
+      _selectedItemId = null;
+      _updateItemsStream();
+    });
+  }
+
+  void _resetSecondaryFilters() {
+    if (!_hasSecondaryFilter) return;
+    setState(() {
+      _statusFilter = null;
+      _dispositionFilter = null;
+      _selectedItemId = null;
+      _updateItemsStream();
+    });
+  }
 
   void _onLimitChanged(int newLimit) {
     if (_currentLimit == newLimit) return;
@@ -534,261 +459,406 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
   }
 
   List<VineItem> _filterItems(List<VineItem> items) {
+    final query = _searchQuery.trim().toLowerCase();
     return items.where((item) {
       final matchesSearch =
-          _searchQuery.isEmpty ||
-          item.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          item.asin.toLowerCase().contains(_searchQuery.toLowerCase());
+          query.isEmpty ||
+          item.title.toLowerCase().contains(query) ||
+          item.asin.toLowerCase().contains(query);
+      if (!matchesSearch) return false;
 
-      final bool matchesFilter;
-      switch (_selectedFilter) {
-        case VineFilter.all:
-          matchesFilter = true;
-          break;
-        case VineFilter.pendingReview:
-          // "Avis à faire" : articles sans avis envoyé, comme la liste Amazon pending_review
-          matchesFilter = item.status.awaitsReview;
-          break;
-        case VineFilter.aiReviewReady:
-          matchesFilter = item.isAiReviewReadyToPost;
-          break;
-        case VineFilter.ordered:
-          matchesFilter = item.status == VineStatus.ordered;
-          break;
-        case VineFilter.received:
-          matchesFilter = item.status == VineStatus.received;
-          break;
-        case VineFilter.testing:
-          matchesFilter = item.status == VineStatus.testing;
-          break;
-        case VineFilter.reviewed:
-          matchesFilter = item.status == VineStatus.reviewed;
-          break;
-        case VineFilter.validated:
-          matchesFilter = item.status == VineStatus.validated;
-          break;
-        case VineFilter.sold:
-          matchesFilter = item.isSold;
-          break;
-        case VineFilter.donated:
-          matchesFilter = item.isDonated;
-          break;
+      if (_statusFilter != null) {
+        if (item.status != _statusFilter) return false;
+      } else {
+        switch (_primaryTab) {
+          case PrimaryTab.pending:
+            if (!item.status.awaitsReview) return false;
+            break;
+          case PrimaryTab.aiReady:
+            if (!item.isAiReviewReadyToPost) return false;
+            break;
+          case PrimaryTab.all:
+            break;
+        }
       }
 
-      return matchesSearch && matchesFilter;
+      if (_dispositionFilter != null &&
+          item.disposition != _dispositionFilter) {
+        return false;
+      }
+      return true;
     }).toList();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final nativeAndroidPhone =
-        !kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        MediaQuery.sizeOf(context).width < 600;
-    // Sans ce PopScope, le retour du téléphone sur l'écran principal appelle
-    // SystemNavigator.pop : la PWA se ferme au lieu de revenir en arrière.
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _handleBack();
-      },
-      child: Scaffold(
-      backgroundColor: const Color(0xFF0B1120),
-      appBar: AppBar(
+  int get _mobileNavigationIndex {
+    if (_hasSecondaryFilter) return 3;
+    return switch (_primaryTab) {
+      PrimaryTab.pending => 0,
+      PrimaryTab.aiReady => 1,
+      PrimaryTab.all => 2,
+    };
+  }
+
+  Widget _buildMobileNavigation(int pendingCount) => NavigationBar(
+    selectedIndex: _mobileNavigationIndex,
+    backgroundColor: const Color(0xFF0F172A),
+    indicatorColor: const Color(0xFF10B981).withValues(alpha: 0.22),
+    onDestinationSelected: (index) {
+      if (index == 3) {
+        _showFiltersDialog();
+      } else {
+        _selectPrimaryTab(PrimaryTab.values[index]);
+      }
+    },
+    destinations: [
+      NavigationDestination(
+        icon: Badge(
+          isLabelVisible: pendingCount > 0,
+          label: Text('$pendingCount'),
+          backgroundColor: const Color(0xFFF59E0B),
+          textColor: const Color(0xFF0F172A),
+          child: const Icon(Icons.rate_review_outlined),
+        ),
+        selectedIcon: const Icon(Icons.rate_review_rounded),
+        label: 'À faire',
+      ),
+      NavigationDestination(
+        icon: Badge(
+          isLabelVisible: _aiReviewReadyCount > 0,
+          label: Text('$_aiReviewReadyCount'),
+          backgroundColor: const Color(0xFF8B5CF6),
+          textColor: Colors.white,
+          child: const Icon(Icons.auto_awesome_outlined),
+        ),
+        selectedIcon: const Icon(Icons.auto_awesome_rounded),
+        label: 'IA prêts',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.inventory_2_outlined),
+        selectedIcon: Icon(Icons.inventory_2_rounded),
+        label: 'Tous',
+      ),
+      NavigationDestination(
+        icon: Badge(
+          isLabelVisible: _hasSecondaryFilter,
+          backgroundColor: const Color(0xFF10B981),
+          child: const Icon(Icons.tune_rounded),
+        ),
+        label: 'Filtres',
+      ),
+    ],
+  );
+
+  void _showFiltersDialog() {
+    final isWide = MediaQuery.sizeOf(context).width >= 600;
+    final content = _buildFiltersPanelContent(
+      onClose: () => Navigator.of(context).pop(),
+    );
+
+    if (isWide) {
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog(
+          backgroundColor: const Color(0xFF0F172A),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFF334155)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: content,
+            ),
+          ),
+        ),
+      );
+    } else {
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
         backgroundColor: const Color(0xFF0F172A),
-        elevation: 0,
-        title: Row(
+        builder: (sheetContext) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            child: SingleChildScrollView(child: content),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _buildFiltersPanelContent({required VoidCallback onClose}) {
+    final totalCount = _statusCounts[null] ?? 0;
+    final validatedCount = _statusCounts[VineStatus.validated] ?? 0;
+    final receivedCount = _statusCounts[VineStatus.received] ?? 0;
+    final testingCount = _statusCounts[VineStatus.testing] ?? 0;
+    final reviewedCount = _statusCounts[VineStatus.reviewed] ?? 0;
+    final orderedCount = _statusCounts[VineStatus.ordered] ?? 0;
+    final notValidated = (totalCount - validatedCount).clamp(0, totalCount);
+    final effectiveOrdered = math.max(
+      orderedCount,
+      (notValidated - receivedCount - testingCount - reviewedCount).clamp(
+        0,
+        totalCount,
+      ),
+    );
+
+    int statusCount(VineStatus status) => switch (status) {
+      VineStatus.ordered => effectiveOrdered,
+      VineStatus.received => receivedCount,
+      VineStatus.testing => testingCount,
+      VineStatus.reviewed => reviewedCount,
+      VineStatus.validated => validatedCount,
+    };
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset(
-                'assets/images/logo_icon.png',
-                width: 28,
-                height: 28,
-                fit: BoxFit.contain,
+            const Text(
+              'Affiner la liste',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(width: 10),
-            const Flexible(
-              child: Text(
-                'VineNote',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
+            if (_hasSecondaryFilter)
+              TextButton(
+                onPressed: () {
+                  onClose();
+                  _resetSecondaryFilters();
+                },
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF34D399),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
+                child: const Text('Réinitialiser', style: TextStyle(fontSize: 12)),
               ),
-            ),
           ],
         ),
-        actions: [
-          // Badge Statut Vine (Or / Argent) si synchronisé
-          if (MediaQuery.sizeOf(context).width >= 600 &&
-              _household?.accountStats != null &&
-              _household!.accountStats!.tier != 'Inconnu') ...[
-            InkWell(
-              onTap: () =>
-                  _showVineAccountDialog(context, _household!.accountStats!),
+        const SizedBox(height: 14),
+        const Text(
+          'Étape précise',
+          style: TextStyle(
+            color: Colors.white54,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: VineStatus.values.map((status) {
+            final isSelected = _statusFilter == status;
+            final color = ItemCard.statusColor(status);
+            final count = statusCount(status);
+            return InkWell(
+              onTap: () {
+                onClose();
+                _toggleStatusFilter(status);
+              },
               borderRadius: BorderRadius.circular(8),
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
-                  color: _household!.accountStats!.isGold
-                      ? const Color(0xFFF59E0B).withValues(alpha: 0.18)
-                      : const Color(0xFF94A3B8).withValues(alpha: 0.18),
+                  color: isSelected
+                      ? const Color(0xFF10B981).withValues(alpha: 0.16)
+                      : const Color(0xFF1E293B),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: _household!.accountStats!.isGold
-                        ? const Color(0xFFF59E0B).withValues(alpha: 0.5)
-                        : const Color(0xFF94A3B8).withValues(alpha: 0.5),
+                    color: isSelected
+                        ? const Color(0xFF10B981)
+                        : const Color(0xFF334155),
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.workspace_premium_rounded,
-                      size: 16,
-                      color: _household!.accountStats!.isGold ? const Color(0xFFFBBF24) : const Color(0xFFCBD5E1),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      _household!.accountStats!.tier.toUpperCase(),
-                      style: TextStyle(
-                        color: _household!.accountStats!.isGold
-                            ? const Color(0xFFFCD34D)
-                            : const Color(0xFFE2E8F0),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                    if (_household!.accountStats!.daysRemaining != null) ...[
-                      const SizedBox(width: 5),
+                    const SizedBox(width: 7),
+                    Text(
+                      status.label,
+                      style: TextStyle(
+                        color: isSelected ? const Color(0xFF34D399) : Colors.white,
+                        fontSize: 12,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      ),
+                    ),
+                    if (_statusCounts.isNotEmpty) ...[
+                      const SizedBox(width: 6),
                       Text(
-                        "• ${_household!.accountStats!.daysRemaining}j",
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 11,
-                        ),
+                        '$count',
+                        style: const TextStyle(color: Colors.white38, fontSize: 11),
                       ),
                     ],
                   ],
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-          ],
-
-          // Actualiser compteurs et données
-          IconButton(
-            icon: _isRefreshing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color(0xFF10B981),
-                    ),
-                  )
-                : const Icon(
-                    Icons.refresh_rounded,
-                    color: Colors.white70,
-                    size: 20,
-                  ),
-            tooltip: "Actualiser les commandes et compteurs",
-            onPressed: _isRefreshing ? null : _refreshData,
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 18),
+        const Divider(color: Color(0xFF1E293B), height: 1),
+        const SizedBox(height: 14),
+        const Text(
+          'Devenir du produit',
+          style: TextStyle(
+            color: Colors.white54,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
           ),
-          const SizedBox(width: 4),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _dispositionChoice(
+              disposition: ProductDisposition.kept,
+              label: 'Conservé',
+              icon: Icons.home_rounded,
+              color: const Color(0xFF10B981),
+              onClose: onClose,
+            ),
+            _dispositionChoice(
+              disposition: ProductDisposition.sold,
+              label: 'Vendu',
+              icon: Icons.sell_rounded,
+              color: const Color(0xFF8B5CF6),
+              onClose: onClose,
+            ),
+            _dispositionChoice(
+              disposition: ProductDisposition.donated,
+              label: 'Donné',
+              icon: Icons.card_giftcard_rounded,
+              color: const Color(0xFFEC4899),
+              onClose: onClose,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
-          // Paramètres du compte et du foyer
-          if (MediaQuery.sizeOf(context).width < 500)
-            IconButton(
-              onPressed: _openSettings,
-              tooltip: 'Paramètres',
-              icon: const Icon(
-                Icons.settings_rounded,
-                color: Color(0xFF10B981),
-              ),
-            )
-          else
-            TextButton.icon(
-              onPressed: _openSettings,
-              icon: const Icon(
-                Icons.settings_rounded,
-                color: Color(0xFF10B981),
-                size: 18,
-              ),
-              label: Text(
-                'Paramètres',
-                style: const TextStyle(
-                  color: Color(0xFF10B981),
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-              style: TextButton.styleFrom(
-                backgroundColor: const Color(0xFF1E293B),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+  Widget _dispositionChoice({
+    required ProductDisposition disposition,
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onClose,
+  }) {
+    final isSelected = _dispositionFilter == disposition;
+    return InkWell(
+      onTap: () {
+        onClose();
+        _toggleDispositionFilter(disposition);
+      },
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? color.withValues(alpha: 0.18)
+              : const Color(0xFF1E293B),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? color : const Color(0xFF334155),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: isSelected ? color : Colors.white60),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? Colors.white : Colors.white70,
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
               ),
             ),
-          const SizedBox(width: 8),
-
-          const SizedBox(width: 8),
-        ],
+          ],
+        ),
       ),
-      bottomNavigationBar: _countsError == null && !nativeAndroidPhone
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_countsError != null)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                      _countsError!,
-                      style: const TextStyle(color: Colors.amber),
-                    ),
-                  ),
-                if (nativeAndroidPhone) _buildMobileNavigation(),
-              ],
-            ),
-      body: StreamBuilder<List<VineItem>>(
+    );
+  }
+
+  double _displayValueForPeriod(List<VineItem> allItems) {
+    final now = DateTime.now();
+    double sum = 0.0;
+    for (final it in allItems) {
+      switch (_selectedPricePeriod) {
+        case PricePeriod.month:
+          if (it.orderDate.year == now.year &&
+              it.orderDate.month == now.month) {
+            sum += it.numericPrice;
+          }
+          break;
+        case PricePeriod.year:
+          if (it.orderDate.year == now.year) sum += it.numericPrice;
+          break;
+        case PricePeriod.allTime:
+          sum += it.numericPrice;
+          break;
+      }
+    }
+    return sum;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final nativeAndroidPhone =
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        width < 600;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: StreamBuilder<List<VineItem>>(
         stream: _itemsStream,
         initialData: _feed?.currentItems,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting &&
-              !snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: Color(0xFF10B981)),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return Center(
-              child: TextButton(
-                onPressed: _refreshData,
-                child: const Text('Chargement impossible. Réessayer'),
-              ),
-            );
-          }
-          final allItems = snapshot.data ?? [];
+          final allItems = snapshot.data ?? const <VineItem>[];
           final filteredItems = _filterItems(allItems);
 
-          // Si aucun article sélectionné sur desktop, on sélectionne le premier par défaut
+          final totalCount = _statusCounts[null] ?? allItems.length;
+          final receivedCount =
+              _statusCounts[VineStatus.received] ??
+              allItems.where((it) => it.status == VineStatus.received).length;
+          final testingCount =
+              _statusCounts[VineStatus.testing] ??
+              allItems.where((it) => it.status == VineStatus.testing).length;
+          final pendingCount = receivedCount + testingCount;
+
+          final allTimeValue = allItems.fold<double>(
+            0.0,
+            (sum, it) => sum + it.numericPrice,
+          );
+          final periodValue = _displayValueForPeriod(allItems);
+
+          // Sélection automatique du premier article sur desktop
           if (_selectedItemId == null && filteredItems.isNotEmpty) {
             _selectedItemId = filteredItems.first.id;
           }
-
           VineItem? selectedItem;
           if (_selectedItemId != null) {
             try {
@@ -802,100 +872,955 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
             }
           }
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth >= 840;
-
-              if (isDesktop) {
-                // DESKTOP & WEB PWA (2 COLONNES)
-                return Row(
-                  children: [
-                    // Colonne Gauche : Liste & Filtres (Largeur fixe 380px)
-                    Container(
-                      width: 380,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF0F172A),
-                        border: Border(
-                          right: BorderSide(color: Color(0xFF1E293B)),
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          _buildFilterHeader(allItems),
-                          Expanded(
-                            child: _buildItemsListView(
-                              filteredItems,
-                              isDesktop: true,
+          return Scaffold(
+            backgroundColor: const Color(0xFF0B1120),
+            appBar: _buildAppBar(
+              context: context,
+              width: width,
+              allItems: allItems,
+              allTimeValue: allTimeValue,
+              periodValue: periodValue,
+            ),
+            bottomNavigationBar: _countsError == null && !nativeAndroidPhone
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_countsError != null)
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            _countsError!,
+                            style: const TextStyle(
+                              color: Colors.amber,
+                              fontSize: 12,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-
-                    // Panneau Droit : Détail, Édition & Photos
-                    Expanded(
-                      child: selectedItem != null
-                          ? LiveItemDetailPanel(
-                              key: ValueKey(selectedItem.id),
-                              item: selectedItem,
-                            )
-                          : const Center(
-                              child: Text(
-                                "Sélectionnez un article pour afficher les détails",
-                                style: TextStyle(color: Colors.white38),
-                              ),
-                            ),
-                    ),
-                  ],
-                );
-              } else {
-                // MOBILE (Android & PWA Mobile - PILE UNIQUE)
-                return Column(
-                  children: [
-                    _buildFilterHeader(allItems),
-                    Expanded(
-                      child: nativeAndroidPhone
-                          ? RefreshIndicator(
-                              onRefresh: _refreshData,
-                              color: const Color(0xFF10B981),
-                              child: _buildItemsListView(
-                                filteredItems,
-                                isDesktop: false,
-                              ),
-                            )
-                          : _buildItemsListView(
-                              filteredItems,
-                              isDesktop: false,
-                            ),
-                    ),
-                  ],
-                );
-              }
-            },
+                        ),
+                      if (nativeAndroidPhone)
+                        _buildMobileNavigation(pendingCount),
+                    ],
+                  ),
+            body: _buildBody(
+              snapshot: snapshot,
+              allItems: allItems,
+              filteredItems: filteredItems,
+              selectedItem: selectedItem,
+              totalCount: totalCount,
+              pendingCount: pendingCount,
+              nativeAndroidPhone: nativeAndroidPhone,
+            ),
           );
         },
       ),
-    ),
     );
   }
 
-  String _getMonthNameShort(int month) {
-    const months = [
-      'Janv.',
-      'Févr.',
-      'Mars',
-      'Avr.',
-      'Mai',
-      'Juin',
-      'Juil.',
-      'Août',
-      'Sept.',
-      'Oct.',
-      'Nov.',
-      'Déc.',
-    ];
-    if (month >= 1 && month <= 12) return months[month - 1];
-    return '';
+  PreferredSizeWidget _buildAppBar({
+    required BuildContext context,
+    required double width,
+    required List<VineItem> allItems,
+    required double allTimeValue,
+    required double periodValue,
+  }) {
+    final stats = _household?.accountStats;
+    final hasVineTier = stats != null && stats.tier != 'Inconnu';
+
+    return AppBar(
+      backgroundColor: const Color(0xFF0F172A),
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      bottom: const PreferredSize(
+        preferredSize: Size.fromHeight(1),
+        child: Divider(height: 1, color: Color(0xFF1E293B)),
+      ),
+      title: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset(
+              'assets/images/logo_icon.png',
+              width: 26,
+              height: 26,
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(width: 9),
+          const Flexible(
+            child: Text(
+              'VineNote',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        // 1. Statut Vine (un seul endroit dans toute l'application)
+        if (hasVineTier) ...[
+          Tooltip(
+            message: 'Voir le détail du statut Vine (${stats.tier})',
+            child: InkWell(
+              onTap: () => _showVineAccountDialog(context, stats),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: stats.isGold
+                      ? const Color(0xFFF59E0B).withValues(alpha: 0.16)
+                      : const Color(0xFF94A3B8).withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: stats.isGold
+                        ? const Color(0xFFF59E0B).withValues(alpha: 0.45)
+                        : const Color(0xFF94A3B8).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.workspace_premium_rounded,
+                      size: 15,
+                      color: stats.isGold
+                          ? const Color(0xFFFBBF24)
+                          : const Color(0xFFCBD5E1),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      stats.tier.toUpperCase(),
+                      style: TextStyle(
+                        color: stats.isGold
+                            ? const Color(0xFFFCD34D)
+                            : const Color(0xFFE2E8F0),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                      ),
+                    ),
+                    if (width >= 520 && stats.daysRemaining != null) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        '· ${stats.daysRemaining}j',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+
+        // 2. Statistiques & Valeur ETV (déplacé hors de la colonne de filtres)
+        if (allTimeValue > 0) ...[
+          Tooltip(
+            message: 'Statistiques, valeur (ETV), reventes et dons',
+            child: InkWell(
+              onTap: () => _showStatsDialog(allItems),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: width >= 460 ? 9 : 7,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFF334155)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.insights_rounded,
+                      size: 15,
+                      color: Color(0xFF10B981),
+                    ),
+                    if (width >= 460) ...[
+                      const SizedBox(width: 5),
+                      Text(
+                        _compactCurrencyFormat.format(periodValue),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+
+        // 3. Actualiser
+        IconButton(
+          icon: _isRefreshing
+              ? const SizedBox(
+                  width: 17,
+                  height: 17,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Color(0xFF10B981),
+                  ),
+                )
+              : const Icon(
+                  Icons.refresh_rounded,
+                  color: Colors.white70,
+                  size: 20,
+                ),
+          tooltip: 'Actualiser les commandes et compteurs',
+          onPressed: _isRefreshing ? null : _refreshData,
+        ),
+
+        // 4. Paramètres
+        IconButton(
+          onPressed: _openSettings,
+          tooltip: 'Paramètres',
+          icon: const Icon(
+            Icons.settings_rounded,
+            color: Color(0xFF10B981),
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 6),
+      ],
+    );
+  }
+
+  Widget _buildBody({
+    required AsyncSnapshot<List<VineItem>> snapshot,
+    required List<VineItem> allItems,
+    required List<VineItem> filteredItems,
+    required VineItem? selectedItem,
+    required int totalCount,
+    required int pendingCount,
+    required bool nativeAndroidPhone,
+  }) {
+    if (snapshot.connectionState == ConnectionState.waiting &&
+        !snapshot.hasData) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF10B981)),
+      );
+    }
+
+    if (snapshot.hasError) {
+      return Center(
+        child: TextButton(
+          onPressed: _refreshData,
+          child: const Text('Chargement impossible. Réessayer'),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 840;
+        final listColumn = Column(
+          children: [
+            _buildListHeader(
+              totalCount: totalCount,
+              pendingCount: pendingCount,
+              showPrimaryTabs: !nativeAndroidPhone,
+            ),
+            Expanded(
+              child: nativeAndroidPhone
+                  ? RefreshIndicator(
+                      onRefresh: _refreshData,
+                      color: const Color(0xFF10B981),
+                      child: _buildItemsListView(
+                        filteredItems,
+                        totalCount: totalCount,
+                        isDesktop: false,
+                      ),
+                    )
+                  : _buildItemsListView(
+                      filteredItems,
+                      totalCount: totalCount,
+                      isDesktop: isDesktop,
+                    ),
+            ),
+            _buildListFooterBar(
+              displayedCount: filteredItems.length,
+              totalCount: totalCount,
+            ),
+          ],
+        );
+
+        if (isDesktop) {
+          return Row(
+            children: [
+              Container(
+                width: 370,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF0F172A),
+                  border: Border(right: BorderSide(color: Color(0xFF1E293B))),
+                ),
+                child: listColumn,
+              ),
+              Expanded(
+                child: selectedItem != null
+                    ? LiveItemDetailPanel(
+                        key: ValueKey(selectedItem.id),
+                        item: selectedItem,
+                      )
+                    : const Center(
+                        child: Text(
+                          'Sélectionnez un article pour afficher les détails',
+                          style: TextStyle(color: Colors.white38),
+                        ),
+                      ),
+              ),
+            ],
+          );
+        }
+
+        return listColumn;
+      },
+    );
+  }
+
+  Widget _buildListHeader({
+    required int totalCount,
+    required int pendingCount,
+    required bool showPrimaryTabs,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: const BoxDecoration(
+        color: Color(0xFF0F172A),
+        border: Border(bottom: BorderSide(color: Color(0xFF1E293B))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showPrimaryTabs) ...[
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B1120),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF1E293B)),
+              ),
+              child: Row(
+                children: [
+                  _buildPrimaryTabButton(
+                    tab: PrimaryTab.pending,
+                    count: pendingCount,
+                    badgeColor: const Color(0xFFF59E0B),
+                  ),
+                  _buildPrimaryTabButton(
+                    tab: PrimaryTab.aiReady,
+                    count: _aiReviewReadyCount,
+                    badgeColor: const Color(0xFF8B5CF6),
+                  ),
+                  _buildPrimaryTabButton(
+                    tab: PrimaryTab.all,
+                    count: totalCount,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+
+          // Une seule ligne : Recherche + Bouton Filtres
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: InputDecoration(
+                    hintText: 'Rechercher titre ou ASIN...',
+                    hintStyle: const TextStyle(
+                      color: Colors.white38,
+                      fontSize: 12,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      size: 17,
+                      color: Colors.white38,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(
+                              Icons.clear_rounded,
+                              size: 16,
+                              color: Colors.white38,
+                            ),
+                            onPressed: _clearSearch,
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: const Color(0xFF1E293B),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 9,
+                      horizontal: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  onChanged: _onSearchChanged,
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: _showFiltersDialog,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _hasSecondaryFilter
+                        ? const Color(0xFF10B981).withValues(alpha: 0.14)
+                        : const Color(0xFF1E293B),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: _hasSecondaryFilter
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFF334155),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.tune_rounded,
+                        size: 15,
+                        color: _hasSecondaryFilter
+                            ? const Color(0xFF34D399)
+                            : Colors.white70,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Filtres',
+                        style: TextStyle(
+                          color: _hasSecondaryFilter
+                              ? const Color(0xFF34D399)
+                              : Colors.white70,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (_hasSecondaryFilter) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF10B981),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // Pilules des filtres secondaires actifs (uniquement si un filtre secondaire est posé)
+          if (_hasSecondaryFilter) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (_statusFilter != null)
+                  _activeFilterPill(
+                    label: _statusFilter!.label,
+                    color: ItemCard.statusColor(_statusFilter!),
+                    onRemove: () => _toggleStatusFilter(_statusFilter),
+                  ),
+                if (_dispositionFilter != null)
+                  _activeFilterPill(
+                    label: _dispositionFilter!.label,
+                    color: _dispositionFilter == ProductDisposition.sold
+                        ? const Color(0xFF8B5CF6)
+                        : _dispositionFilter == ProductDisposition.donated
+                        ? const Color(0xFFEC4899)
+                        : const Color(0xFF10B981),
+                    onRemove: () =>
+                        _toggleDispositionFilter(_dispositionFilter),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrimaryTabButton({
+    required PrimaryTab tab,
+    required int count,
+    Color? badgeColor,
+  }) {
+    final isSelected = _statusFilter == null && _primaryTab == tab;
+    return Expanded(
+      child: InkWell(
+        onTap: () => _selectPrimaryTab(tab),
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFF1E293B) : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+            border: isSelected
+                ? Border.all(color: const Color(0xFF334155))
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  tab.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : Colors.white60,
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: badgeColor != null && count > 0
+                      ? badgeColor.withValues(alpha: 0.18)
+                      : const Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    color: badgeColor != null && count > 0
+                        ? badgeColor
+                        : Colors.white54,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _activeFilterPill({
+    required String label,
+    required Color color,
+    required VoidCallback onRemove,
+  }) {
+    return InkWell(
+      onTap: onRemove,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: color.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.close_rounded, size: 13, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListFooterBar({
+    required int displayedCount,
+    required int totalCount,
+  }) {
+    final label = displayedCount == 1
+        ? '1 article'
+        : '$displayedCount articles';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: const BoxDecoration(
+        color: Color(0xFF0F172A),
+        border: Border(top: BorderSide(color: Color(0xFF1E293B))),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white38, fontSize: 11),
+          ),
+          _buildLimitSelector(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLimitSelector() {
+    return PopupMenuButton<int>(
+      tooltip: 'Commandes chargées par page',
+      color: const Color(0xFF1E293B),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: Color(0xFF334155)),
+      ),
+      onSelected: _onLimitChanged,
+      itemBuilder: (context) => [
+        _buildLimitMenuItem(50, '50 commandes par page (recommandé)'),
+        _buildLimitMenuItem(100, '100 commandes par page'),
+        _buildLimitMenuItem(150, '150 commandes par page'),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$_currentLimit/page',
+              style: const TextStyle(
+                color: Colors.white54,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 16,
+              color: Colors.white54,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<int> _buildLimitMenuItem(int value, String text) {
+    final isSelected = _currentLimit == value;
+    return PopupMenuItem<int>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(
+            isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
+            size: 15,
+            color: isSelected ? const Color(0xFF10B981) : Colors.white38,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            text,
+            style: TextStyle(
+              color: isSelected ? const Color(0xFF10B981) : Colors.white,
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  int _totalForCurrentFilter(List<VineItem> items, int totalCount) {
+    if (_dispositionFilter != null) return items.length;
+    if (_statusFilter != null) {
+      return _statusCounts[_statusFilter] ?? items.length;
+    }
+    return switch (_primaryTab) {
+      PrimaryTab.all => totalCount,
+      PrimaryTab.pending =>
+        (_statusCounts[VineStatus.received] ??
+                items.where((it) => it.status == VineStatus.received).length) +
+            (_statusCounts[VineStatus.testing] ??
+                items.where((it) => it.status == VineStatus.testing).length),
+      PrimaryTab.aiReady =>
+        _aiReviewReadyCount > 0 ? _aiReviewReadyCount : items.length,
+    };
+  }
+
+  Widget _buildItemsListView(
+    List<VineItem> items, {
+    required int totalCount,
+    required bool isDesktop,
+  }) {
+    final totalForFilter = _totalForCurrentFilter(items, totalCount);
+
+    if (items.isEmpty) {
+      final hasLoadedPartial = _feed?.hasMore ?? false;
+      final isPending =
+          !_hasSecondaryFilter && _primaryTab == PrimaryTab.pending;
+      final isAiReady =
+          !_hasSecondaryFilter && _primaryTab == PrimaryTab.aiReady;
+      final isSold = _dispositionFilter == ProductDisposition.sold;
+      final isDonated = _dispositionFilter == ProductDisposition.donated;
+
+      IconData emptyIcon = Icons.inbox_rounded;
+      Color emptyColor = Colors.white24;
+      String emptyTitle = 'Aucun article dans cette vue';
+      String emptySubtitle =
+          "Importez vos commandes avec l'extension de navigateur (jeton d'accès dans les paramètres).";
+
+      if (isPending) {
+        emptyIcon = Icons.verified_rounded;
+        emptyColor = const Color(0xFF10B981);
+        emptyTitle = 'Aucun avis à rédiger';
+        emptySubtitle =
+            "Tous vos articles reçus ont déjà un avis. Les avis en attente d'approbation sont dans Filtres → Avis rédigé.";
+      } else if (isAiReady) {
+        emptyIcon = Icons.auto_awesome_rounded;
+        emptyColor = const Color(0xFF8B5CF6);
+        emptyTitle = 'Aucun avis IA prêt à poster';
+        emptySubtitle =
+            'Les avis rédigés par l’IA apparaissent ici tant que vous ne les avez pas marqués comme postés.';
+      } else if (isSold) {
+        emptyIcon = Icons.sell_rounded;
+        emptyColor = const Color(0xFF8B5CF6);
+        emptyTitle = 'Aucun article noté comme vendu';
+        emptySubtitle =
+            "Ouvrez une fiche (onglet Devenir & Infos) pour renseigner une revente.";
+      } else if (isDonated) {
+        emptyIcon = Icons.card_giftcard_rounded;
+        emptyColor = const Color(0xFFEC4899);
+        emptyTitle = 'Aucun article noté comme donné';
+        emptySubtitle =
+            "Ouvrez une fiche (onglet Devenir & Infos) pour renseigner un don.";
+      }
+
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(emptyIcon, size: 42, color: emptyColor),
+              const SizedBox(height: 10),
+              Text(
+                _searchQuery.isNotEmpty
+                    ? 'Aucun résultat pour "$_searchQuery"'
+                    : emptyTitle,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _searchQuery.isNotEmpty
+                    ? (hasLoadedPartial
+                          ? "La recherche porte sur les pages chargées. Chargez davantage de commandes pour chercher plus loin."
+                          : "Essayez avec d'autres mots-clés ou l'ASIN.")
+                    : emptySubtitle,
+                style: const TextStyle(color: Colors.white38, fontSize: 12),
+                textAlign: TextAlign.center,
+              ),
+              if (_searchQuery.isNotEmpty && hasLoadedPartial) ...[
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.download_rounded, size: 16),
+                  label: Text('Tout charger ($totalForFilter commandes)'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: _loadingPages ? null : _loadAllItems,
+                ),
+              ] else if (_searchQuery.isEmpty &&
+                  (isPending || isAiReady) &&
+                  totalCount > 0) ...[
+                const SizedBox(height: 14),
+                OutlinedButton(
+                  onPressed: () => _selectPrimaryTab(PrimaryTab.all),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF34D399),
+                    side: const BorderSide(color: Color(0xFF334155)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text('Voir tous les articles ($totalCount)'),
+                ),
+              ] else if (_hasSecondaryFilter) ...[
+                const SizedBox(height: 14),
+                OutlinedButton(
+                  onPressed: _resetSecondaryFilters,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF34D399),
+                    side: const BorderSide(color: Color(0xFF334155)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Text('Réinitialiser les filtres'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final hasMoreToLoad = _feed?.hasMore ?? false;
+
+    return ListView.builder(
+      key: PageStorageKey((_currentFeedKey, _currentLimit)),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+      itemCount: items.length + (hasMoreToLoad ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == items.length) {
+          return _buildLoadMoreCard(items.length, totalForFilter);
+        }
+
+        final item = items[index];
+        final isSelected = isDesktop && item.id == _selectedItemId;
+
+        return ItemCard(
+          key: ValueKey(item.id),
+          item: item,
+          isSelected: isSelected,
+          onTap: () {
+            if (isDesktop) {
+              setState(() => _selectedItemId = item.id);
+            } else {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => Scaffold(
+                    body: SafeArea(
+                      child: LiveItemDetailPanel(
+                        item: item,
+                        onBackMobile: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildLoadMoreCard(int displayedCount, int totalCount) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B).withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFF334155)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            '$displayedCount chargés · d’autres pages disponibles',
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_rounded, size: 15),
+                label: const Text('Charger 150 de plus'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF38BDF8),
+                  side: const BorderSide(color: Color(0xFF38BDF8)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onPressed: _loadingPages ? null : () => _loadMoreItems(150),
+              ),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.download_rounded, size: 15),
+                label: Text('Tout charger ($totalCount)'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                onPressed: _loadingPages ? null : _loadAllItems,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   String _getMonthName(int month) {
@@ -917,380 +1842,8 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     return '';
   }
 
-  Widget _buildFilterHeader(List<VineItem> allItems) {
-    final now = DateTime.now();
-    final currentYear = now.year;
-    final currentMonth = now.month;
-
-    double allTimeValue = 0.0;
-    double yearValue = 0.0;
-    double monthValue = 0.0;
-    int fallbackValidated = 0;
-    int fallbackReceived = 0;
-    int fallbackTesting = 0;
-    int fallbackReviewed = 0;
-    int fallbackOrdered = 0;
-    int soldCount = 0;
-    int donatedCount = 0;
-
-    final hasValidatedCount = _statusCounts.containsKey(VineStatus.validated);
-    final hasReceivedCount = _statusCounts.containsKey(VineStatus.received);
-    final hasTestingCount = _statusCounts.containsKey(VineStatus.testing);
-    final hasReviewedCount = _statusCounts.containsKey(VineStatus.reviewed);
-    final hasOrderedCount = _statusCounts.containsKey(VineStatus.ordered);
-
-    for (int i = 0; i < allItems.length; i++) {
-      final it = allItems[i];
-      final price = it.numericPrice;
-      allTimeValue += price;
-
-      final itemYear = it.orderDate.year;
-      if (itemYear == currentYear) {
-        yearValue += price;
-        if (it.orderDate.month == currentMonth) {
-          monthValue += price;
-        }
-      }
-
-      if (it.isSold) soldCount++;
-      if (it.isDonated) donatedCount++;
-
-      if (!hasValidatedCount && it.status == VineStatus.validated) fallbackValidated++;
-      if (!hasReceivedCount && it.status == VineStatus.received) fallbackReceived++;
-      if (!hasTestingCount && it.status == VineStatus.testing) fallbackTesting++;
-      if (!hasReviewedCount && it.status == VineStatus.reviewed) fallbackReviewed++;
-      if (!hasOrderedCount && it.status == VineStatus.ordered) fallbackOrdered++;
-    }
-
-    final totalCount = _statusCounts[null] ?? allItems.length;
-    final validatedCount = _statusCounts[VineStatus.validated] ?? fallbackValidated;
-    final notValidatedCount = (totalCount - validatedCount).clamp(0, totalCount);
-
-    final receivedCount = _statusCounts[VineStatus.received] ?? fallbackReceived;
-    final testingCount = _statusCounts[VineStatus.testing] ?? fallbackTesting;
-    final reviewedCount = _statusCounts[VineStatus.reviewed] ?? fallbackReviewed;
-    // Reçu + En test : le même total que la liste Amazon « avis à rédiger ».
-    final pendingCount = receivedCount + testingCount;
-    final orderedCount = _statusCounts[VineStatus.ordered] ?? fallbackOrdered;
-    final effectiveOrderedCount = math.max(
-      orderedCount,
-      (notValidatedCount - receivedCount - testingCount - reviewedCount).clamp(
-        0,
-        totalCount,
-      ),
-    );
-    final isPartial = _currentLimit > 0 && totalCount > allItems.length;
-
-    final String periodLabel;
-    final double displayValue;
-    switch (_selectedPricePeriod) {
-      case PricePeriod.month:
-        periodLabel = "MOIS (${_getMonthNameShort(now.month)})";
-        displayValue = monthValue;
-        break;
-      case PricePeriod.year:
-        periodLabel = "ANNÉE ${now.year}";
-        displayValue = yearValue;
-        break;
-      case PricePeriod.allTime:
-        periodLabel = isPartial
-            ? "VALEUR (${allItems.length}/$totalCount)"
-            : "VALEUR TOTALE";
-        displayValue = allTimeValue;
-        break;
-    }
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F172A),
-        border: Border(bottom: BorderSide(color: Color(0xFF1E293B))),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Champ de recherche & Valeur Totale interactive. Les badges passent
-          // sous le champ quand la colonne est étroite : sinon le champ est
-          // écrasé jusqu'à ne plus montrer que ses icônes.
-          LayoutBuilder(
-            builder: (context, constraints) => Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: constraints.maxWidth >= 640
-                    ? constraints.maxWidth - 320
-                    : constraints.maxWidth,
-                child: TextField(
-                  controller: _searchController,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: "Rechercher dans les pages chargées...",
-                    hintStyle: const TextStyle(
-                      color: Colors.white38,
-                      fontSize: 12,
-                    ),
-                    prefixIcon: const Icon(
-                      Icons.search_rounded,
-                      size: 18,
-                      color: Colors.white38,
-                    ),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(
-                              Icons.clear_rounded,
-                              size: 16,
-                              color: Colors.white38,
-                            ),
-                            onPressed: _clearSearch,
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: const Color(0xFF1E293B),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  onChanged: _onSearchChanged,
-                ),
-              ),
-              if (allTimeValue > 0) ...[
-                Tooltip(
-                  message: isPartial
-                      ? "Calculé sur les ${allItems.length} commandes chargées sur $totalCount.\nCliquer pour changer : Total / Année / Mois\nClic long pour statistiques détaillées"
-                      : "Cliquer pour changer : Total / Année / Mois\nClic long pour statistiques détaillées",
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () {
-                        setState(
-                          () =>
-                              _selectedPricePeriod = _selectedPricePeriod.next,
-                        );
-                      },
-                      onLongPress: () => _showStatsDialog(allItems),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981)
-                              .withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: const Color(0xFF10B981)
-                                .withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      periodLabel,
-                                      style: const TextStyle(
-                                        color: Color(0xFF10B981),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 3),
-                                    const Icon(
-                                      Icons.sync_alt_rounded,
-                                      size: 9,
-                                      color: Color(0xFF10B981),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  '${_currencyFormat.format(displayValue)} (chargé)',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 6),
-                            IconButton(
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 20,
-                                minHeight: 20,
-                              ),
-                              icon: const Icon(
-                                Icons.insights_rounded,
-                                size: 16,
-                                color: Color(0xFF38BDF8),
-                              ),
-                              tooltip: "Voir les statistiques détaillées",
-                              onPressed: () => _showStatsDialog(allItems),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              // Badge Statut Vine dans la barre d'outils
-              if (_household?.accountStats != null &&
-                  _household!.accountStats!.tier != 'Inconnu') ...[
-                Tooltip(
-                  message:
-                      "Statut Vine : ${_household!.accountStats!.tier}\n${_household!.accountStats!.evaluationPeriod}\nCliquer pour voir le détail de votre compte",
-                  child: InkWell(
-                    onTap: () => _showVineAccountDialog(
-                      context,
-                      _household!.accountStats!,
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _household!.accountStats!.isGold
-                            ? const Color(0xFFF59E0B).withValues(alpha: 0.15)
-                            : const Color(0xFF94A3B8).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: _household!.accountStats!.isGold
-                              ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
-                              : const Color(0xFF94A3B8).withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.workspace_premium_rounded,
-                            size: 16,
-                            color: _household!.accountStats!.isGold ? const Color(0xFFFBBF24) : const Color(0xFFCBD5E1),
-                          ),
-                          const SizedBox(width: 5),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                "STATUT ${_household!.accountStats!.tier.toUpperCase()}",
-                                style: TextStyle(
-                                  color: _household!.accountStats!.isGold
-                                      ? const Color(0xFFFCD34D)
-                                      : const Color(0xFFCBD5E1),
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                              Text(
-                                _household!.accountStats!.daysRemaining != null
-                                    ? "${_household!.accountStats!.daysRemaining}j restants"
-                                    : "Période active",
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          ),
-          const SizedBox(height: 10),
-
-          // Filtres par statut horizontaux & Sélecteur de Limite
-          if (kIsWeb ||
-              defaultTargetPlatform != TargetPlatform.android ||
-              MediaQuery.sizeOf(context).width >= 600)
-            // Sur PC la souris ne fait pas défiler une ligne horizontale :
-            // les filtres passent à la ligne. Sur téléphone, on garde le
-            // défilement au doigt pour économiser la hauteur.
-            _filterStrip(
-              wrap: MediaQuery.sizeOf(context).width >= 600,
-              children: [
-                  _buildFilterChip(VineFilter.all, "Tous ($totalCount)"),
-                  _buildFilterChip(
-                    VineFilter.pendingReview,
-                    "Avis à faire ($pendingCount)",
-                    isHighlight: true,
-                    icon: Icons.edit_note_rounded,
-                  ),
-                  _buildFilterChip(
-                    VineFilter.aiReviewReady,
-                    "Avis IA prêts ($_aiReviewReadyCount)",
-                    icon: Icons.auto_awesome_rounded,
-                    customColor: const Color(0xFF8B5CF6),
-                  ),
-                  _buildFilterChip(
-                    VineFilter.ordered,
-                    "Commandé ($effectiveOrderedCount)",
-                  ),
-                  _buildFilterChip(
-                    VineFilter.received,
-                    "Reçu ($receivedCount)",
-                  ),
-                  _buildFilterChip(
-                    VineFilter.testing,
-                    "En test ($testingCount)",
-                  ),
-                  _buildFilterChip(
-                    VineFilter.reviewed,
-                    "Avis rédigé ($reviewedCount)",
-                  ),
-                  _buildFilterChip(
-                    VineFilter.validated,
-                    "Validé ($validatedCount)",
-                    icon: Icons.check_rounded,
-                  ),
-                  _buildFilterChip(
-                    VineFilter.sold,
-                    "Vendu ($soldCount chargés)",
-                    icon: Icons.sell_rounded,
-                    customColor: const Color(0xFF8B5CF6),
-                  ),
-                  _buildFilterChip(
-                    VineFilter.donated,
-                    "Donné ($donatedCount chargés)",
-                    icon: Icons.card_giftcard_rounded,
-                    customColor: const Color(0xFFEC4899),
-                  ),
-                  _buildLimitSelector(),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
   void _showVineAccountDialog(BuildContext context, VineAccountStats stats) {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         final progressReviews =
@@ -1321,7 +1874,6 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // En-tête
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -1331,16 +1883,16 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color: stats.isGold
-                                  ? const Color(0xFFF59E0B)
-                                        .withValues(alpha: 0.2)
-                                  : const Color(0xFF94A3B8)
-                                        .withValues(alpha: 0.2),
+                                  ? const Color(0xFFF59E0B).withValues(alpha: 0.2)
+                                  : const Color(0xFF94A3B8).withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Icon(
                               Icons.workspace_premium_rounded,
-                              size: 26,
-                              color: stats.isGold ? const Color(0xFFFBBF24) : const Color(0xFFCBD5E1),
+                              size: 24,
+                              color: stats.isGold
+                                  ? const Color(0xFFFBBF24)
+                                  : const Color(0xFFCBD5E1),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -1348,7 +1900,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                "Statut Vine : ${stats.tier.toUpperCase()}",
+                                'Statut Vine : ${stats.tier.toUpperCase()}',
                                 style: TextStyle(
                                   color: stats.isGold
                                       ? const Color(0xFFFCD34D)
@@ -1359,7 +1911,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                               ),
                               if (stats.sinceDate.isNotEmpty)
                                 Text(
-                                  "Membre depuis : ${stats.sinceDate}",
+                                  'Membre depuis : ${stats.sinceDate}',
                                   style: const TextStyle(
                                     color: Colors.white54,
                                     fontSize: 11,
@@ -1379,9 +1931,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
-
-                  // Période d'évaluation
+                  const SizedBox(height: 16),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
@@ -1424,7 +1974,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                           const SizedBox(height: 4),
                           IconText(
                             Icons.hourglass_bottom_rounded,
-                            "Il vous reste ${stats.daysRemaining} jours pour valider vos objectifs.",
+                            'Il vous reste ${stats.daysRemaining} jours pour valider vos objectifs.',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 11,
@@ -1435,10 +1985,8 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                     ),
                   ),
                   const SizedBox(height: 16),
-
-                  // Objectifs Gold (Progression)
                   const Text(
-                    "OBJECTIFS STATUT GOLD",
+                    'OBJECTIFS STATUT GOLD',
                     style: TextStyle(
                       color: Colors.white54,
                       fontSize: 11,
@@ -1447,193 +1995,44 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                     ),
                   ),
                   const SizedBox(height: 10),
-
-                  // Barre 1 : Commentaires rédigés
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0B1120),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF1E293B)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              "Avis rédigés sur la période",
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            Text(
-                              "${stats.totalReviews} / ${stats.reviewsTarget}",
-                              style: const TextStyle(
-                                color: Color(0xFF10B981),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: progressReviews,
-                            backgroundColor: const Color(0xFF1E293B),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              progressReviews >= 1.0
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFFF59E0B),
-                            ),
-                            minHeight: 7,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          "Objectif : au moins ${stats.reviewsTarget} avis pour conserver le statut Gold.",
-                          style: const TextStyle(
-                            color: Colors.white38,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
+                  _progressCard(
+                    title: 'Avis rédigés sur la période',
+                    valueText: '${stats.totalReviews} / ${stats.reviewsTarget}',
+                    progress: progressReviews,
+                    isGood: progressReviews >= 1.0,
+                    caption:
+                        'Objectif : au moins ${stats.reviewsTarget} avis pour conserver le statut Gold.',
                   ),
                   const SizedBox(height: 10),
-
-                  // Barre 2 : Ratio commentaire / commande
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0B1120),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF1E293B)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              "Ratio avis / commandes",
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            Text(
-                              "${stats.reviewRatio} (Obj. ${stats.reviewRatioTarget})",
-                              style: TextStyle(
-                                color: ratioNumber >= 90
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFFF59E0B),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: progressRatio,
-                            backgroundColor: const Color(0xFF1E293B),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              ratioNumber >= 90
-                                  ? const Color(0xFF10B981)
-                                  : const Color(0xFFF59E0B),
-                            ),
-                            minHeight: 7,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          "Objectif : maintenir un taux d'au moins 90% d'avis rédigés.",
-                          style: TextStyle(color: Colors.white38, fontSize: 10),
-                        ),
-                      ],
-                    ),
+                  _progressCard(
+                    title: 'Ratio avis / commandes',
+                    valueText:
+                        '${stats.reviewRatio} (Obj. ${stats.reviewRatioTarget})',
+                    progress: progressRatio,
+                    isGood: ratioNumber >= 90,
+                    caption:
+                        "Objectif : maintenir un taux d'au moins 90% d'avis rédigés.",
                   ),
-                  const SizedBox(height: 16),
-
-                  // Grille 2x2 Métriques supplémentaires
+                  const SizedBox(height: 14),
                   Row(
                     children: [
-                      // Score perspicacité
                       Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                "Score perspicacité",
-                                style: TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 10,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                stats.insightScore.isNotEmpty
-                                    ? stats.insightScore
-                                    : "Non évalué",
-                                style: const TextStyle(
-                                  color: Color(0xFF34D399),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
+                        child: _metricTile(
+                          label: 'Score perspicacité',
+                          value: stats.insightScore.isNotEmpty
+                              ? stats.insightScore
+                              : 'Non évalué',
+                          color: const Color(0xFF34D399),
                         ),
                       ),
                       const SizedBox(width: 10),
-
-                      // Avis avec médias
                       Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                "Avis avec médias",
-                                style: TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 10,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                stats.mediaPercentage.isNotEmpty
-                                    ? stats.mediaPercentage
-                                    : "0%",
-                                style: const TextStyle(
-                                  color: Color(0xFF38BDF8),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
+                        child: _metricTile(
+                          label: 'Avis avec médias',
+                          value: stats.mediaPercentage.isNotEmpty
+                              ? stats.mediaPercentage
+                              : '0%',
+                          color: const Color(0xFF38BDF8),
                         ),
                       ),
                     ],
@@ -1659,7 +2058,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                "Valeur imposable ${stats.taxYear} :",
+                                'Valeur imposable ${stats.taxYear} :',
                                 style: const TextStyle(
                                   color: Colors.white70,
                                   fontSize: 12,
@@ -1679,11 +2078,11 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   const Center(
                     child: IconText(
                       Icons.lightbulb_outline_rounded,
-                      "Données synchronisées automatiquement lors de vos visites sur /vine/account",
+                      'Données synchronisées automatiquement lors de vos visites sur /vine/account',
                       style: TextStyle(color: Colors.white38, fontSize: 11),
                       textAlign: TextAlign.center,
                     ),
@@ -1697,16 +2096,99 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     );
   }
 
+  Widget _progressCard({
+    required String title,
+    required String valueText,
+    required double progress,
+    required bool isGood,
+    required String caption,
+  }) {
+    final accent = isGood ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B1120),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFF1E293B)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text(
+                valueText,
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: progress,
+              backgroundColor: const Color(0xFF1E293B),
+              valueColor: AlwaysStoppedAnimation<Color>(accent),
+              minHeight: 7,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            caption,
+            style: const TextStyle(color: Colors.white38, fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricTile({
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showStatsDialog(List<VineItem> allItems) {
     if (MediaQuery.sizeOf(context).width < 600) {
       _showMobileStatsDialog(allItems);
       return;
     }
-    final currencyFormat = NumberFormat.currency(
-      locale: 'fr_FR',
-      symbol: '€',
-      decimalDigits: 2,
-    );
     final now = DateTime.now();
 
     final allTimeValue = allItems.fold<double>(
@@ -1739,7 +2221,6 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     final monthCount = monthItems.length;
     final monthAvg = monthCount > 0 ? (monthValue / monthCount) : 0.0;
 
-    // Statistiques de revente et de dons
     final soldItems = allItems.where((it) => it.isSold).toList();
     final totalResaleValue = soldItems.fold<double>(
       0.0,
@@ -1747,15 +2228,13 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     );
     final donatedItems = allItems.where((it) => it.isDonated).toList();
 
-    // Regroupement par mois pour l'historique
     final Map<String, List<VineItem>> monthlyGroups = {};
     final Map<String, List<VineItem>> yearlyGroups = {};
     for (final it in allItems) {
       final mKey =
-          "${it.orderDate.year}-${it.orderDate.month.toString().padLeft(2, '0')}";
+          '${it.orderDate.year}-${it.orderDate.month.toString().padLeft(2, '0')}';
       monthlyGroups.putIfAbsent(mKey, () => []).add(it);
-
-      final yKey = "${it.orderDate.year}";
+      final yKey = '${it.orderDate.year}';
       yearlyGroups.putIfAbsent(yKey, () => []).add(it);
     }
     final sortedMonths = monthlyGroups.keys.toList()
@@ -1764,8 +2243,12 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
       ..sort((a, b) => b.compareTo(a));
 
     bool showByYear = false;
+    final isSubset =
+        (_feed?.hasMore ?? false) ||
+        _primaryTab != PrimaryTab.all ||
+        _hasSecondaryFilter;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (context) {
         return StatefulBuilder(
@@ -1787,7 +2270,6 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // En-tête dialog
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -1811,7 +2293,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    "Valeur des commandes Vine",
+                                    'Valeur des commandes Vine',
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontSize: 16,
@@ -1819,7 +2301,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                                     ),
                                   ),
                                   Text(
-                                    "Juste valeur marchande (ETV)",
+                                    'Juste valeur marchande (ETV)',
                                     style: TextStyle(
                                       color: Colors.white54,
                                       fontSize: 12,
@@ -1838,8 +2320,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                           ),
                         ],
                       ),
-                      if ((_feed?.hasMore ?? false) ||
-                          _selectedFilter != VineFilter.all) ...[
+                      if (isSubset) ...[
                         const SizedBox(height: 12),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -1865,7 +2346,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  "Statistiques sur ${allItems.length} commandes du filtre actuel. Les autres pages et catégories sont exclues.",
+                                  'Calculé sur ${allItems.length} commandes du filtre actuel.',
                                   style: const TextStyle(
                                     color: Color(0xFFFCD34D),
                                     fontSize: 11,
@@ -1887,7 +2368,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                                   _loadAllItems();
                                 },
                                 child: const Text(
-                                  "Tout charger",
+                                  'Tout charger',
                                   style: TextStyle(
                                     color: Color(0xFF10B981),
                                     fontSize: 11,
@@ -1900,18 +2381,16 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                         ),
                       ],
                       const SizedBox(height: 16),
-
-                      // 3 Cartes de synthèse (Mois / Année / Total)
                       Row(
                         children: [
                           Expanded(
                             child: _buildStatSummaryCard(
                               icon: Icons.date_range_rounded,
-                              title: "Ce mois-ci",
+                              title: 'Ce mois-ci',
                               subtitle: _getMonthName(now.month),
-                              amount: currencyFormat.format(monthValue),
+                              amount: _currencyFormat.format(monthValue),
                               itemsCount: monthCount,
-                              avg: currencyFormat.format(monthAvg),
+                              avg: _currencyFormat.format(monthAvg),
                               color: const Color(0xFF38BDF8),
                               isSelected:
                                   _selectedPricePeriod == PricePeriod.month,
@@ -1928,11 +2407,11 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                           Expanded(
                             child: _buildStatSummaryCard(
                               icon: Icons.calendar_today_rounded,
-                              title: "Cette année",
-                              subtitle: "${now.year}",
-                              amount: currencyFormat.format(yearValue),
+                              title: 'Cette année',
+                              subtitle: '${now.year}',
+                              amount: _currencyFormat.format(yearValue),
                               itemsCount: yearCount,
-                              avg: currencyFormat.format(yearAvg),
+                              avg: _currencyFormat.format(yearAvg),
                               color: const Color(0xFF818CF8),
                               isSelected:
                                   _selectedPricePeriod == PricePeriod.year,
@@ -1948,11 +2427,11 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                           Expanded(
                             child: _buildStatSummaryCard(
                               icon: Icons.all_inclusive_rounded,
-                              title: "Total cumulé",
-                              subtitle: "Depuis le début",
-                              amount: currencyFormat.format(allTimeValue),
+                              title: 'Total cumulé',
+                              subtitle: 'Depuis le début',
+                              amount: _currencyFormat.format(allTimeValue),
                               itemsCount: allTimeCount,
-                              avg: currencyFormat.format(allTimeAvg),
+                              avg: _currencyFormat.format(allTimeAvg),
                               color: const Color(0xFF10B981),
                               isSelected:
                                   _selectedPricePeriod == PricePeriod.allTime,
@@ -1968,8 +2447,6 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                         ],
                       ),
                       const SizedBox(height: 14),
-
-                      // Bilan Reventes & Dons
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -1985,18 +2462,10 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                             Expanded(
                               child: Row(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF8B5CF6)
-                                          .withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: const Icon(
-                                      Icons.sell_rounded,
-                                      size: 16,
-                                      color: Color(0xFFA78BFA),
-                                    ),
+                                  const Icon(
+                                    Icons.sell_rounded,
+                                    size: 16,
+                                    color: Color(0xFFA78BFA),
                                   ),
                                   const SizedBox(width: 10),
                                   Column(
@@ -2004,14 +2473,14 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                                         CrossAxisAlignment.start,
                                     children: [
                                       const Text(
-                                        "Total Reventes",
+                                        'Total Reventes',
                                         style: TextStyle(
                                           color: Colors.white60,
                                           fontSize: 10,
                                         ),
                                       ),
                                       Text(
-                                        currencyFormat.format(totalResaleValue),
+                                        _currencyFormat.format(totalResaleValue),
                                         style: const TextStyle(
                                           color: Color(0xFFA78BFA),
                                           fontSize: 13,
@@ -2019,7 +2488,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                                         ),
                                       ),
                                       Text(
-                                        "${soldItems.length} article${soldItems.length > 1 ? 's' : ''} vendu${soldItems.length > 1 ? 's' : ''}",
+                                        '${soldItems.length} article${soldItems.length > 1 ? 's' : ''}',
                                         style: const TextStyle(
                                           color: Colors.white38,
                                           fontSize: 10,
@@ -2039,18 +2508,10 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                             Expanded(
                               child: Row(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFEC4899)
-                                          .withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: const Icon(
-                                      Icons.card_giftcard_rounded,
-                                      size: 16,
-                                      color: Color(0xFFF472B6),
-                                    ),
+                                  const Icon(
+                                    Icons.card_giftcard_rounded,
+                                    size: 16,
+                                    color: Color(0xFFF472B6),
                                   ),
                                   const SizedBox(width: 10),
                                   Column(
@@ -2058,14 +2519,14 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                                         CrossAxisAlignment.start,
                                     children: [
                                       const Text(
-                                        "Articles Donnés",
+                                        'Articles Donnés',
                                         style: TextStyle(
                                           color: Colors.white60,
                                           fontSize: 10,
                                         ),
                                       ),
                                       Text(
-                                        "${donatedItems.length} article${donatedItems.length > 1 ? 's' : ''}",
+                                        '${donatedItems.length} article${donatedItems.length > 1 ? 's' : ''}',
                                         style: const TextStyle(
                                           color: Color(0xFFF472B6),
                                           fontSize: 13,
@@ -2073,7 +2534,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                                         ),
                                       ),
                                       const Text(
-                                        "Cadeaux / Dons",
+                                        'Cadeaux / Dons',
                                         style: TextStyle(
                                           color: Colors.white38,
                                           fontSize: 10,
@@ -2088,15 +2549,13 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                         ),
                       ),
                       const SizedBox(height: 16),
-
-                      // En-tête Historique avec Sélecteur Par Mois / Par Année
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
                             showByYear
-                                ? "Historique par années"
-                                : "Historique par mois",
+                                ? 'Historique par années'
+                                : 'Historique par mois',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 13,
@@ -2113,69 +2572,19 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                             ),
                             child: Row(
                               children: [
-                                InkWell(
+                                _periodToggle(
+                                  label: 'Par mois',
+                                  active: !showByYear,
+                                  isLeft: true,
                                   onTap: () =>
                                       setDialogState(() => showByYear = false),
-                                  borderRadius: const BorderRadius.horizontal(
-                                    left: Radius.circular(7),
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: !showByYear
-                                          ? const Color(0xFF10B981)
-                                          : Colors.transparent,
-                                      borderRadius:
-                                          const BorderRadius.horizontal(
-                                            left: Radius.circular(7),
-                                          ),
-                                    ),
-                                    child: Text(
-                                      "Par mois",
-                                      style: TextStyle(
-                                        color: !showByYear
-                                            ? Colors.black
-                                            : Colors.white70,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
                                 ),
-                                InkWell(
+                                _periodToggle(
+                                  label: 'Par année',
+                                  active: showByYear,
+                                  isLeft: false,
                                   onTap: () =>
                                       setDialogState(() => showByYear = true),
-                                  borderRadius: const BorderRadius.horizontal(
-                                    right: Radius.circular(7),
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: showByYear
-                                          ? const Color(0xFF10B981)
-                                          : Colors.transparent,
-                                      borderRadius:
-                                          const BorderRadius.horizontal(
-                                            right: Radius.circular(7),
-                                          ),
-                                    ),
-                                    child: Text(
-                                      "Par année",
-                                      style: TextStyle(
-                                        color: showByYear
-                                            ? Colors.black
-                                            : Colors.white70,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
                                 ),
                               ],
                             ),
@@ -2183,8 +2592,6 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                         ],
                       ),
                       const SizedBox(height: 10),
-
-                      // Liste scrollable (Mois ou Années)
                       Flexible(
                         child: Container(
                           decoration: BoxDecoration(
@@ -2192,144 +2599,48 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: const Color(0xFF1E293B)),
                           ),
-                          child: showByYear
-                              ? ListView.separated(
-                                  shrinkWrap: true,
-                                  itemCount: sortedYears.length,
-                                  separatorBuilder: (_, _) => const Divider(
-                                    color: Color(0xFF1E293B),
-                                    height: 1,
-                                  ),
-                                  itemBuilder: (context, idx) {
-                                    final year = sortedYears[idx];
-                                    final items = yearlyGroups[year]!;
-                                    final sum = items.fold<double>(
-                                      0.0,
-                                      (s, it) => s + it.numericPrice,
-                                    );
-
-                                    return Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 12,
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.calendar_today_rounded,
-                                                size: 16,
-                                                color: Color(0xFF818CF8),
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Text(
-                                                "Année $year",
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                "(${items.length} article${items.length > 1 ? 's' : ''})",
-                                                style: const TextStyle(
-                                                  color: Colors.white38,
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          Text(
-                                            currencyFormat.format(sum),
-                                            style: const TextStyle(
-                                              color: Color(0xFF34D399),
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                )
-                              : ListView.separated(
-                                  shrinkWrap: true,
-                                  itemCount: sortedMonths.length,
-                                  separatorBuilder: (_, _) => const Divider(
-                                    color: Color(0xFF1E293B),
-                                    height: 1,
-                                  ),
-                                  itemBuilder: (context, idx) {
-                                    final key = sortedMonths[idx];
-                                    final items = monthlyGroups[key]!;
-                                    final sum = items.fold<double>(
-                                      0.0,
-                                      (s, it) => s + it.numericPrice,
-                                    );
-                                    final parts = key.split('-');
-                                    final y = parts[0];
-                                    final m = int.tryParse(parts[1]) ?? 1;
-                                    final monthLabel = "${_getMonthName(m)} $y";
-
-                                    return Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 10,
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.calendar_month_outlined,
-                                                size: 16,
-                                                color: Colors.white38,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                monthLabel,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                "(${items.length} article${items.length > 1 ? 's' : ''})",
-                                                style: const TextStyle(
-                                                  color: Colors.white38,
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          Text(
-                                            currencyFormat.format(sum),
-                                            style: const TextStyle(
-                                              color: Color(0xFF34D399),
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: showByYear
+                                ? sortedYears.length
+                                : sortedMonths.length,
+                            separatorBuilder: (_, _) => const Divider(
+                              color: Color(0xFF1E293B),
+                              height: 1,
+                            ),
+                            itemBuilder: (context, idx) {
+                              if (showByYear) {
+                                final year = sortedYears[idx];
+                                final items = yearlyGroups[year]!;
+                                final sum = items.fold<double>(
+                                  0.0,
+                                  (s, it) => s + it.numericPrice,
+                                );
+                                return _historyRow(
+                                  'Année $year',
+                                  items.length,
+                                  sum,
+                                );
+                              }
+                              final key = sortedMonths[idx];
+                              final items = monthlyGroups[key]!;
+                              final sum = items.fold<double>(
+                                0.0,
+                                (s, it) => s + it.numericPrice,
+                              );
+                              final parts = key.split('-');
+                              final monthLabel =
+                                  '${_getMonthName(int.tryParse(parts[1]) ?? 1)} ${parts[0]}';
+                              return _historyRow(monthLabel, items.length, sum);
+                            },
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
                       const Center(
                         child: IconText(
                           Icons.lightbulb_outline_rounded,
-                          "Cliquez sur une carte pour l'épingler sur le tableau de bord",
+                          'Cliquez sur une carte pour afficher sa période dans la barre supérieure',
                           style: TextStyle(color: Colors.white38, fontSize: 11),
                         ),
                       ),
@@ -2344,12 +2655,73 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     );
   }
 
-  void _showMobileStatsDialog(List<VineItem> items) {
-    final format = NumberFormat.currency(
-      locale: 'fr_FR',
-      symbol: '€',
-      decimalDigits: 2,
+  Widget _periodToggle({
+    required String label,
+    required bool active,
+    required bool isLeft,
+    required VoidCallback onTap,
+  }) {
+    final radius = isLeft
+        ? const BorderRadius.horizontal(left: Radius.circular(7))
+        : const BorderRadius.horizontal(right: Radius.circular(7));
+    return InkWell(
+      onTap: onTap,
+      borderRadius: radius,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF10B981) : Colors.transparent,
+          borderRadius: radius,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? Colors.black : Colors.white70,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
     );
+  }
+
+  Widget _historyRow(String label, int count, double sum) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '($count article${count > 1 ? 's' : ''})',
+                style: const TextStyle(color: Colors.white38, fontSize: 11),
+              ),
+            ],
+          ),
+          Text(
+            _currencyFormat.format(sum),
+            style: const TextStyle(
+              color: Color(0xFF34D399),
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showMobileStatsDialog(List<VineItem> items) {
     final now = DateTime.now();
     final groups = <String, List<VineItem>>{};
     for (final item in items) {
@@ -2360,6 +2732,10 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
     final months = groups.keys.toList()..sort((a, b) => b.compareTo(a));
     final sold = items.where((item) => item.isSold).toList();
     final donated = items.where((item) => item.isDonated).length;
+    final isSubset =
+        (_feed?.hasMore ?? false) ||
+        _primaryTab != PrimaryTab.all ||
+        _hasSecondaryFilter;
 
     Widget summary(String label, List<VineItem> values, Color color) {
       final total = values.fold<double>(
@@ -2383,7 +2759,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
             ),
             const SizedBox(height: 5),
             Text(
-              format.format(total),
+              _currencyFormat.format(total),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 22,
@@ -2391,7 +2767,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
               ),
             ),
             Text(
-              '${values.length} commandes • moyenne ${format.format(values.isEmpty ? 0 : total / values.length)}',
+              '${values.length} commandes • moyenne ${_currencyFormat.format(values.isEmpty ? 0 : total / values.length)}',
               style: const TextStyle(color: Colors.white70, fontSize: 12),
             ),
           ],
@@ -2434,8 +2810,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                   children: [
-                    if ((_feed?.hasMore ?? false) ||
-                        _selectedFilter != VineFilter.all) ...[
+                    if (isSubset) ...[
                       const Text(
                         'Valeurs calculées sur les commandes chargées du filtre actuel.',
                         style: TextStyle(
@@ -2476,7 +2851,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                     summary('Depuis le début', items, const Color(0xFF10B981)),
                     const SizedBox(height: 18),
                     Text(
-                      'Reventes : ${format.format(sold.fold<double>(0, (sum, item) => sum + (item.resalePrice ?? 0)))}'
+                      'Reventes : ${_currencyFormat.format(sold.fold<double>(0, (sum, item) => sum + (item.resalePrice ?? 0)))}'
                       ' • ${sold.length} articles',
                       style: const TextStyle(color: Colors.white70),
                     ),
@@ -2504,7 +2879,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                         ),
                         subtitle: Text(
                           '${groups[key]!.length} articles • '
-                          '${format.format(groups[key]!.fold<double>(0, (sum, item) => sum + item.numericPrice))}',
+                          '${_currencyFormat.format(groups[key]!.fold<double>(0, (sum, item) => sum + item.numericPrice))}',
                           style: const TextStyle(
                             color: Color(0xFF34D399),
                             fontWeight: FontWeight.w600,
@@ -2565,7 +2940,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      "Actif",
+                      'Actif',
                       style: TextStyle(
                         color: color,
                         fontSize: 9,
@@ -2599,7 +2974,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
             ),
             const SizedBox(height: 4),
             Text(
-              "$itemsCount cmd\n$avg/art.",
+              '$itemsCount cmd\n$avg/art.',
               style: const TextStyle(
                 color: Colors.white54,
                 fontSize: 10,
@@ -2608,491 +2983,6 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen> with Widget
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _filterStrip({required bool wrap, required List<Widget> children}) {
-    if (wrap) {
-      return Wrap(
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: children,
-      );
-    }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: children),
-    );
-  }
-
-  Widget _buildFilterChip(
-    VineFilter filter,
-    String label, {
-    bool isHighlight = false,
-    IconData? icon,
-    Color? customColor,
-  }) {
-    final isSelected = _selectedFilter == filter;
-    final activeColor =
-        customColor ??
-        (isHighlight ? const Color(0xFFF59E0B) : const Color(0xFF10B981));
-    final borderColor = isSelected
-        ? activeColor
-        : (customColor != null
-              ? customColor.withValues(alpha: 0.4)
-              : (isHighlight
-                    ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
-                    : const Color(0xFF334155)));
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        avatar: icon != null
-            ? Icon(
-                icon,
-                size: 14,
-                color: isSelected
-                    ? Colors.white
-                    : (customColor ??
-                          (isHighlight
-                              ? const Color(0xFFFCD34D)
-                              : Colors.white60)),
-              )
-            : null,
-        label: Text(label),
-        selected: isSelected,
-        // La coche Material recouvrait l'icône d'un rond sombre.
-        showCheckmark: false,
-        selectedColor: activeColor,
-        backgroundColor: customColor != null
-            ? customColor.withValues(alpha: 0.1)
-            : (isHighlight
-                  ? const Color(0xFFF59E0B).withValues(alpha: 0.1)
-                  : const Color(0xFF1E293B)),
-        labelStyle: TextStyle(
-          color: isSelected
-              ? Colors.white
-              : (customColor ??
-                    (isHighlight ? const Color(0xFFFCD34D) : Colors.white70)),
-          fontSize: 11,
-          fontWeight: (isSelected || isHighlight || customColor != null)
-              ? FontWeight.bold
-              : FontWeight.normal,
-        ),
-        side: BorderSide(
-          color: borderColor,
-          width: (isSelected || isHighlight || customColor != null) ? 1.0 : 0.8,
-        ),
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        onSelected: (_) => _onFilterSelected(filter),
-      ),
-    );
-  }
-
-  Widget _buildLimitSelector() {
-    return PopupMenuButton<int>(
-      tooltip: "Commandes chargées par page",
-      color: const Color(0xFF1E293B),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(0xFF334155)),
-      ),
-      onSelected: _onLimitChanged,
-      itemBuilder: (context) => [
-        _buildLimitMenuItem(50, "50 commandes par page (recommandé)"),
-        _buildLimitMenuItem(100, "100 commandes par page"),
-        _buildLimitMenuItem(150, "150 commandes par page"),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1E293B),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFF334155)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.tune_rounded, size: 13, color: Color(0xFF38BDF8)),
-            const SizedBox(width: 4),
-            Text(
-              "$_currentLimit/page",
-              style: const TextStyle(
-                color: Color(0xFF38BDF8),
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const Icon(
-              Icons.arrow_drop_down_rounded,
-              size: 16,
-              color: Color(0xFF38BDF8),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  PopupMenuItem<int> _buildLimitMenuItem(int value, String text) {
-    final isSelected = _currentLimit == value;
-    return PopupMenuItem<int>(
-      value: value,
-      child: Row(
-        children: [
-          Icon(
-            isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
-            size: 15,
-            color: isSelected ? const Color(0xFF10B981) : Colors.white38,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            text,
-            style: TextStyle(
-              color: isSelected ? const Color(0xFF10B981) : Colors.white,
-              fontSize: 12,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildItemsListView(List<VineItem> items, {required bool isDesktop}) {
-    final totalCount = _statusCounts[null] ?? items.length;
-    final int totalForFilter;
-    switch (_selectedFilter) {
-      case VineFilter.all:
-        totalForFilter = totalCount;
-        break;
-      case VineFilter.pendingReview:
-        totalForFilter = (_statusCounts[VineStatus.received] ??
-                items.where((it) => it.status == VineStatus.received).length) +
-            (_statusCounts[VineStatus.testing] ??
-                items.where((it) => it.status == VineStatus.testing).length);
-        break;
-      case VineFilter.aiReviewReady:
-        totalForFilter = _aiReviewReadyCount > 0 ? _aiReviewReadyCount : items.length;
-        break;
-      case VineFilter.ordered:
-        final ordered = _statusCounts[VineStatus.ordered];
-        if (ordered != null) {
-          totalForFilter = ordered;
-        } else {
-          final validated = _statusCounts[VineStatus.validated] ??
-              items.where((it) => it.status == VineStatus.validated).length;
-          final pending = (totalCount - validated).clamp(0, totalCount);
-          final received = _statusCounts[VineStatus.received] ??
-              items.where((it) => it.status == VineStatus.received).length;
-          final testing = _statusCounts[VineStatus.testing] ??
-              items.where((it) => it.status == VineStatus.testing).length;
-          final reviewed = _statusCounts[VineStatus.reviewed] ??
-              items.where((it) => it.status == VineStatus.reviewed).length;
-          totalForFilter = math.max(0, pending - received - testing - reviewed);
-        }
-        break;
-      case VineFilter.received:
-        totalForFilter = _statusCounts[VineStatus.received] ??
-            items.where((it) => it.status == VineStatus.received).length;
-        break;
-      case VineFilter.testing:
-        totalForFilter = _statusCounts[VineStatus.testing] ??
-            items.where((it) => it.status == VineStatus.testing).length;
-        break;
-      case VineFilter.reviewed:
-        totalForFilter = _statusCounts[VineStatus.reviewed] ??
-            items.where((it) => it.status == VineStatus.reviewed).length;
-        break;
-      case VineFilter.validated:
-        totalForFilter = _statusCounts[VineStatus.validated] ??
-            items.where((it) => it.status == VineStatus.validated).length;
-        break;
-      case VineFilter.sold:
-        totalForFilter = items.where((it) => it.isSold).length;
-        break;
-      case VineFilter.donated:
-        totalForFilter = items.where((it) => it.isDonated).length;
-        break;
-    }
-
-    if (items.isEmpty) {
-      final hasLoadedPartial = _feed?.hasMore ?? false;
-      final isPending = _selectedFilter == VineFilter.pendingReview;
-      final isAiReady = _selectedFilter == VineFilter.aiReviewReady;
-      final isSold = _selectedFilter == VineFilter.sold;
-      final isDonated = _selectedFilter == VineFilter.donated;
-
-      IconData emptyIcon = Icons.inbox_rounded;
-      Color emptyColor = Colors.white24;
-      String emptyTitle = "Aucune commande dans cette catégorie";
-      String emptySubtitle =
-          "Importez vos commandes avec l'extension de navigateur : elle se connecte à ce serveur avec un jeton d'accès, à créer dans les paramètres.";
-
-      if (isPending) {
-        emptyIcon = Icons.verified_rounded;
-        emptyColor = const Color(0xFF10B981);
-        emptyTitle = "Félicitations ! Aucun avis à rédiger";
-        emptySubtitle =
-            "Tous vos articles ont reçu un avis sur Amazon Vine. Les avis en attente d'approbation sont dans « Avis rédigé ».";
-      } else if (isAiReady) {
-        emptyIcon = Icons.auto_awesome_rounded;
-        emptyColor = const Color(0xFF8B5CF6);
-        emptyTitle = "Aucun avis IA en attente de publication";
-        emptySubtitle =
-            "Les avis rédigés par l’IA apparaissent ici tant que vous ne les avez pas marqués comme postés sur Amazon.";
-      } else if (isSold) {
-        emptyIcon = Icons.sell_rounded;
-        emptyColor = const Color(0xFF8B5CF6);
-        emptyTitle = "Aucun article noté comme vendu";
-        emptySubtitle = "Sélectionnez un article pour renseigner son prix de vente et la plateforme.";
-      } else if (isDonated) {
-        emptyIcon = Icons.card_giftcard_rounded;
-        emptyColor = const Color(0xFFEC4899);
-        emptyTitle = "Aucun article noté comme donné";
-        emptySubtitle = "Sélectionnez un article pour indiquer son bénéficiaire (famille, amis, association...).";
-      }
-
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(emptyIcon, size: 48, color: emptyColor),
-              const SizedBox(height: 12),
-              Text(
-                _searchQuery.isNotEmpty
-                    ? "Aucun résultat pour \"$_searchQuery\""
-                    : emptyTitle,
-                style: const TextStyle(
-                  color: Colors.white60,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _searchQuery.isNotEmpty
-                    ? (hasLoadedPartial
-                          ? "La recherche s'effectue sur les commandes chargées.\nVous pouvez charger l'ensemble des commandes pour rechercher plus loin."
-                          : "Essayez avec d'autres mots-clés ou l'ASIN.")
-                    : emptySubtitle,
-                style: const TextStyle(color: Colors.white38, fontSize: 12),
-                textAlign: TextAlign.center,
-              ),
-              if (_searchQuery.isNotEmpty && hasLoadedPartial) ...[
-                const SizedBox(height: 14),
-                ElevatedButton.icon(
-                  icon: const Icon(Icons.download_rounded, size: 16),
-                  label: Text("Tout charger ($totalForFilter commandes)"),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: _loadingPages ? null : _loadAllItems,
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
-    }
-
-    final hasMoreToLoad = _feed?.hasMore ?? false;
-
-    return ListView.builder(
-      key: PageStorageKey((_selectedFilter, _currentLimit)),
-      padding: const EdgeInsets.all(12),
-      itemCount: items.length + 1,
-      itemBuilder: (context, index) {
-        if (index == items.length) {
-          return _buildPaginationFooter(
-            items.length,
-            totalForFilter,
-            hasMoreToLoad,
-          );
-        }
-
-        final item = items[index];
-        final isSelected = isDesktop && item.id == _selectedItemId;
-
-        return ItemCard(
-          key: ValueKey(item.id),
-          item: item,
-          isSelected: isSelected,
-          onTap: () {
-            if (isDesktop) {
-              setState(() => _selectedItemId = item.id);
-            } else {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => Scaffold(
-                    body: SafeArea(
-                      child: LiveItemDetailPanel(
-                        item: item,
-                        onBackMobile: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildPaginationFooter(
-    int displayedCount,
-    int totalCount,
-    bool hasMore,
-  ) {
-    final isPendingReview = _selectedFilter == VineFilter.pendingReview;
-
-    if (!hasMore) {
-      if (totalCount == 0) return const SizedBox.shrink();
-      return Container(
-        margin: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1E293B).withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: const Color(0xFF334155).withValues(alpha: 0.5),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.check_circle_outline_rounded,
-              size: 16,
-              color: Color(0xFF10B981),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                "$displayedCount résultats affichés (filtre et recherche actifs)",
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isPendingReview
-              ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
-              : const Color(0xFF38BDF8).withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                isPendingReview
-                    ? Icons.rate_review_rounded
-                    : Icons.speed_rounded,
-                size: 16,
-                color: isPendingReview
-                    ? const Color(0xFFF59E0B)
-                    : const Color(0xFF38BDF8),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                "$displayedCount résultats chargés · d’autres pages disponibles",
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            isPendingReview
-                ? "Articles en attente de test ou de validation de l'avis Amazon Vine"
-                : "Recherche et montants limités aux pages chargées",
-            style: const TextStyle(color: Colors.white38, fontSize: 10),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                icon: const Icon(Icons.add_rounded, size: 15),
-                label: const Text("Charger 150 de plus"),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF38BDF8),
-                  side: const BorderSide(color: Color(0xFF38BDF8)),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                onPressed: _loadingPages ? null : () => _loadMoreItems(150),
-              ),
-              const SizedBox(width: 10),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.download_rounded, size: 15),
-                label: Text("Tout charger ($totalCount)"),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isPendingReview
-                      ? const Color(0xFFF59E0B)
-                      : const Color(0xFF10B981),
-                  foregroundColor: isPendingReview
-                      ? const Color(0xFF0F172A)
-                      : Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                onPressed: _loadingPages ? null : _loadAllItems,
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

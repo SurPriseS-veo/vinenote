@@ -68,13 +68,16 @@
 * **Règle :** aucun emoji dans l'interface. La PWA n'embarque pas de police d'emoji : en afficher un lui ferait télécharger cette police chez un tiers. Un test (`test/no_emoji_in_ui_test.dart`) le vérifie. Statut du compte Vine : icône `workspace_premium_rounded`, dorée `#FBBF24` ou argentée `#CBD5E1`.
 
 ### `ItemCard` (`lib/ui/widgets/item_card.dart`)
-* **Usage :** Affichage d'un article dans la liste filtrable (mobile et desktop).
+* **Usage :** Affichage allégé d'un article dans la liste filtrable (mobile et desktop).
 * **Propriétés :** `item` (VineItem), `isSelected` (bool), `onTap` (VoidCallback).
-* **Éléments visuels :** Miniature Amazon 54x54, titre 2 lignes max, badge ASIN, badge statut coloré, badge prix/ETV, badge revente (`Vendu 15,00 € (Vinted)`) ou don (`Donné (Famille)`), note étoilée, compteur photos et date.
+* **Éléments visuels :** Miniature Amazon 48x48, titre 2 lignes max, pastille de statut colorée (point 7 px + libellé), au plus 1 badge contextuel prioritaire (`IA en attente`, `Avis IA prêt`, `Vendu …` ou `Donné`), date courte `dd/MM`, compteur photos (si > 0) et note compacte (`★ X`, affichée uniquement si noté). L'ASIN et la qualité Vine ne surchargent plus la carte (toujours cherchables et présents dans la fiche).
 
 ### `ItemDetailPanel` (`lib/ui/widgets/item_detail_panel.dart`)
 * **Usage :** Colonne de droite sur desktop ou écran plein sur mobile.
-* **Composants intégrés :** Entête produit avec ASIN, sélecteur de statut de workflow par chips, bloc `ProductDispositionEditor`, galerie média `PhotoGallery` et `ReviewEditor`.
+* **Mise en page :** En-tête compact fixe (miniature 60x60, titre, ligne de métadonnées `ASIN · prix · date · Amazon`, sélecteur d'étape en menu déroulant compact et raccourci devenir) suivi de **3 onglets** :
+  - **Avis & IA** : affiche `AiReviewSection` (avec consigne ponctuelle repliable) en premier dès qu'un avis IA est prêt ou demandé, puis `ReviewEditor` (sans doublon du bouton de téléchargement des photos).
+  - **Photos (N)** : `PhotoGallery` (bandeau d'information affiché uniquement après nettoyage).
+  - **Devenir & Infos** : `ProductDispositionEditor` et carte de synthèse des informations Amazon.
 
 ### `ProductDispositionEditor` (`lib/ui/widgets/product_disposition_editor.dart`)
 * **Usage :** Suivi du devenir des articles reçus (conservé, vendu, donné).
@@ -130,5 +133,10 @@ La fenêtre « Valeur des commandes Vine » s'ouvre en plein écran sur téléph
 Dans la fiche article (`item_detail_panel.dart`, fonction `_amazonStatusColors`), le badge reprend le statut renvoyé par l'extension : vert `#10B981` / texte `#34D399` pour « Approuvé », orange `#F59E0B` / `#FBBF24` pour « En attente d'approbation », rouge `#EF4444` / `#F87171` pour « Non approuvé ». Fond à 15 % et bordure à 40 % de la couleur de base, rayon 6 px. « Non approuvé » est testé avant « approuvé », puisqu'il contient ce mot.
 
 ### Bloc « Avis rédigé par l'IA » (`ai_review_section.dart`) et badges liste (`item_card.dart`)
-- **Bloc fiche** : carte sombre `#1E293B` (rayon 10 px), bordure `#334155` (ou ambre `#F59E0B` à 55 % si demande en attente, violet `#8B5CF6` à 55 % si avis prêt). Champ facultatif de consigne ponctuelle (`#0F172A`, focus violet), bouton principal violet `#8B5CF6` (*Demander l'avis à l'IA* / *Redemander à l'IA*), bouton émeraude `#10B981` (*Copier l'avis IA*), zone sélectionnable `#0F172A` avec compteur de caractères.
-- **Badges liste** : `IA en attente` (ambre `#F59E0B` / `#FBBF24`, icône `Icons.schedule_rounded`) ou `Avis IA prêt` (violet `#8B5CF6` / `#A78BFA`, icône `Icons.auto_awesome_rounded`), rayon 4 px, sans aucun emoji.
+- **Bloc fiche** : carte sombre `#1E293B` (rayon 10 px), bordure `#334155` (ou ambre `#F59E0B` à 55 % si demande en attente, violet `#8B5CF6` à 55 % si avis prêt). Lorsque l'avis est prêt, le texte sélectionnable et les boutons `Copier l'avis IA` / `Marquer comme posté` apparaissent en tête ; le champ facultatif de consigne ponctuelle est repliable (`collapsiblePrompt: true` dans `ItemDetailPanel`).
+- **Badges liste** : `IA en attente` (ambre `#F59E0B` / `#FBBF24`, icône `Icons.schedule_rounded`) ou `Avis IA prêt` (violet `#8B5CF6` / `#A78BFA`, icône `Icons.auto_awesome_rounded`), rayon 5 px, sans aucun emoji.
+
+### Refonte ergonomique allégée — 3 décembre 2026 (`responsive_layout.dart`)
+- **Barre supérieure unique** : le statut Vine (`OR · Xj`) et la synthèse de valeur (icône + montant ETV) figurent une seule fois dans l'`AppBar` (plus de doublon dans la colonne de gauche).
+- **Navigation et filtres** : remplacement des 11 puces mélangées par **3 onglets métier** (`À faire`, `IA prêts`, `Tous`) + une ligne `[ Recherche ] [ Filtres ]`. Le bouton `Filtres` ouvre un panneau groupé (*Étape précise* et *Devenir du produit*) ; les filtres secondaires actifs s'affichent sous forme de pilules amovibles uniquement lorsqu'ils sont posés. Sur téléphone Android natif, la `NavigationBar` reprend ces 3 onglets + `Filtres`.
+- **Pagination** : le sélecteur `50/page` quitte la zone de filtres pour un pied de liste discret.

@@ -1,5 +1,11 @@
 # Journal des changements
 
+## 2.5.0
+
+- **Interface allégée** : barre supérieure unique sans doublon (statut Vine et valeur ETV regroupés dans l'en-tête), remplacement des 11 puces par **3 onglets métier** (*À faire*, *IA prêts*, *Tous*) et un menu **Filtres** groupé (*Étape précise* et *Devenir du produit*) avec pilules amovibles.
+- **Liste plus lisible** : cartes compactes avec pastille de statut discrète, au plus un badge contextuel prioritaire et note affichée uniquement lorsqu'elle est renseignée ; sélecteur de pagination déplacé en pied de liste.
+- **Fiche article en 3 onglets** : en-tête fixe avec sélecteur d'étape en menu déroulant et onglets *Avis & IA* (avis IA prêt mis en haut, consigne ponctuelle repliable), *Photos* et *Devenir & Infos*.
+
 ## 2.4.0
 
 - **Onglet « Avis IA prêts »** : nouveau filtre dédié dans la barre d'onglets (et le menu mobile) avec son compteur en direct, listant tous les articles dont l'avis IA est prêt et pas encore posté sur Amazon.
