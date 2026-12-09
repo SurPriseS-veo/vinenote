@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "VineNote — Synchronisation Amazon Vine",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "description": "Synchronisez vos commandes et avis Amazon Vine avec votre serveur VineNote.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwaNWajPlbYb7zMbGTkCLqDKJuA8bWe4OGevOWr/jroi3rO/FAa69E2AvuXX8Nte4o075qMzPbV40tmQu5FeqOla0HKcYbG/hx6DbISUT7zqUg6rILmz1M95xUMmfcVdlFRSJK9cj72XzwUb2Gx0TgPGY7AN3tbALxx/nixVvi7SkSP7a4AwjIPPvjSbcEe1vEJgTRSaXdTtalbGvtVrXY3NyAb6fMd5RQ5l7ArL5RzAnBBjVCVXk5XSo89VJY9YmC2QaB+d0I9pGE4TALgYaVzVDa9lwKXdzC+8hHL+iit3pYiJQZCohh1JI3JnXdTx6ODpjPzE1oP93vRd4ej7ZJwIDAQAB",
   "permissions": [
     "storage",
-    "activeTab"
+    "activeTab",
+    "alarms"
   ],
   "host_permissions": [
     "https://*.amazon.fr/vine/*",
@@ -38,13 +39,34 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.amazon.fr/vine/*",
-        "https://*.amazon.com/vine/*",
-        "https://*.amazon.de/vine/*",
-        "https://*.amazon.es/vine/*",
-        "https://*.amazon.it/vine/*",
-        "https://*.amazon.co.uk/vine/*",
-        "https://*.amazon.ca/vine/*"
+        "https://*.amazon.fr/vine/orders*",
+        "https://*.amazon.fr/vine/vine-orders*",
+        "https://*.amazon.fr/vine/vine-reviews*",
+        "https://*.amazon.fr/vine/account*",
+        "https://*.amazon.com/vine/orders*",
+        "https://*.amazon.com/vine/vine-orders*",
+        "https://*.amazon.com/vine/vine-reviews*",
+        "https://*.amazon.com/vine/account*",
+        "https://*.amazon.de/vine/orders*",
+        "https://*.amazon.de/vine/vine-orders*",
+        "https://*.amazon.de/vine/vine-reviews*",
+        "https://*.amazon.de/vine/account*",
+        "https://*.amazon.es/vine/orders*",
+        "https://*.amazon.es/vine/vine-orders*",
+        "https://*.amazon.es/vine/vine-reviews*",
+        "https://*.amazon.es/vine/account*",
+        "https://*.amazon.it/vine/orders*",
+        "https://*.amazon.it/vine/vine-orders*",
+        "https://*.amazon.it/vine/vine-reviews*",
+        "https://*.amazon.it/vine/account*",
+        "https://*.amazon.co.uk/vine/orders*",
+        "https://*.amazon.co.uk/vine/vine-orders*",
+        "https://*.amazon.co.uk/vine/vine-reviews*",
+        "https://*.amazon.co.uk/vine/account*",
+        "https://*.amazon.ca/vine/orders*",
+        "https://*.amazon.ca/vine/vine-orders*",
+        "https://*.amazon.ca/vine/vine-reviews*",
+        "https://*.amazon.ca/vine/account*"
       ],
       "js": [
         "scripts/shared.js",

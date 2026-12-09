@@ -9,13 +9,37 @@
     if (!response?.success) throw new Error(response?.error || 'Synchronisation interrompue.');
     return response;
   }
+  function isAmazonAuthOrChallenge(doc) {
+    return Boolean(doc.querySelector(
+      'form[name="signIn"], input#ap_password, input#ap_email, form[action*="/ap/signin"], input#captchacharacters, form[action*="/errors/validateCaptcha"]'
+    ));
+  }
   async function extract(kind, requirePagination = true) {
     let error;
     for (let attempt = 0; attempt < 4; attempt++) {
+      if (isAmazonAuthOrChallenge(document)) {
+        const authErr = new Error('Amazon demande une reconnexion.');
+        authErr.authRequired = true;
+        throw authErr;
+      }
       try { return VineParsers.extractPage(document, kind, location.href, requirePagination); }
       catch (e) { error = e; if (attempt < 3) await wait(1000); }
     }
     throw error;
+  }
+  async function extractStats(strict = false) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (isAmazonAuthOrChallenge(document)) {
+        const authErr = new Error('Amazon demande une reconnexion.');
+        authErr.authRequired = true;
+        throw authErr;
+      }
+      const stats = VineAccountParser.extractAccountStatsFromDOM(document);
+      if (stats.tier) return stats;
+      if (attempt < 4) await wait(900);
+    }
+    if (strict) throw new Error('Statistiques du compte Amazon Vine non reconnues. Rechargez la page.');
+    return {};
   }
   async function init() {
     if (busy || countdown) return;
@@ -26,6 +50,11 @@
       const context = await send({ action: 'get_context' });
       if (!context.configured || context.busy) return;
       scan = context.scanState;
+      if (isAmazonAuthOrChallenge(document)) {
+        await send({ action: 'auth_required', scanId: scan?.id });
+        showHUD('Reconnexion Amazon requise', 'Les scans automatiques sont suspendus tant que vous n’êtes pas reconnecté.');
+        return;
+      }
       if (scan?.status === 'paused') { showHUD('Scan en pause', scan.error || 'Reprenez depuis l’extension.'); return; }
       const url = new URL(location.href);
       const kind = /^\/vine\/(orders|vine-orders)\/?$/.test(url.pathname) ? 'orders' :
@@ -39,14 +68,27 @@
       // La liste « avis à rédiger » n'est lue que pendant un scan lancé depuis l'extension.
       if (kind === 'pending' && scan?.status !== 'running') return;
       if (scan?.status === 'running') {
-        showHUD(scanTitle(scan.type), `Lecture de la page ${VineShared.pageNumber(location.href)}${scan.lastPage ? '/' + scan.lastPage : ''}…`, scan.id);
-        const page = await extract(kind);
+        const heading = scanHeading(scan);
+        const readingText = kind === 'stats'
+          ? 'Lecture des statistiques du compte…'
+          : `Lecture de la page ${VineShared.pageNumber(location.href)}${scan.lastPage ? '/' + scan.lastPage : ''}…`;
+        showHUD(heading, readingText, scan.id);
+        const pagePayload = kind === 'stats'
+          ? { complete: true, stats: await extractStats(true) }
+          : await extract(kind);
         if (location.href !== pageUrl) throw new Error('La page a changé pendant son analyse.');
-        const result = await send({ action: 'process_scan_page', scanId: scan.id, ...page });
-        if (result.continue) scheduleNavigation(scan, result);
-        else showHUD(scanTitle(scan.type) + ' : terminé', result.summary);
+        const result = await send({ action: 'process_scan_page', scanId: scan.id, ...pagePayload });
+        if (result.continue) {
+          scheduleNavigation(scan, result);
+        } else {
+          const closingNote = result.closeTab ? ' Fermeture de cet onglet…' : '';
+          showHUD(heading + ' : terminé', result.summary + closingNote);
+          if (result.closeTab) {
+            setTimeout(() => { send({ action: 'close_scan_tab', scanId: scan.id }).catch(() => {}); }, 1400);
+          }
+        }
       } else {
-        const payload = kind === 'stats' ? { stats: VineAccountParser.extractAccountStatsFromDOM(document) } : { items: (await extract(kind, false)).items };
+        const payload = kind === 'stats' ? { stats: await extractStats(false) } : { items: (await extract(kind, false)).items };
         if (kind === 'stats' && !payload.stats.tier) return;
         if (payload.items?.length === 0) return;
         if (location.href !== pageUrl) throw new Error('La page a changé pendant son analyse.');
@@ -59,6 +101,11 @@
           `${result.acceptedCount} articles vérifiés, ${result.insertedCount + result.updatedCount} créés ou modifiés.`);
       }
     } catch (error) {
+      if (error?.authRequired) {
+        try { await send({ action: 'auth_required', scanId: scan?.id }); } catch { /* Déjà suspendu. */ }
+        showHUD('Reconnexion Amazon requise', 'Les scans automatiques sont suspendus tant que vous n’êtes pas reconnecté.');
+        return;
+      }
       if (scan?.status === 'running') {
         try { await send({ action: 'scan_error', scanId: scan.id }); }
         catch { /* The background may have already paused or stopped the scan. */ }
@@ -70,15 +117,31 @@
     }
   }
   function scanTitle(type) {
-    return { orders_full: 'Historique des commandes', orders_quick: 'Nouvelles commandes', pending_reviews: 'Avis à rédiger',
-      completed_reviews: 'Approbation des avis', reviews: 'Approbation des avis' }[type] || 'Scan en cours';
+    return {
+      account_stats: 'Statistiques du compte',
+      orders_full: 'Historique des commandes',
+      orders_quick: 'Nouvelles commandes',
+      pending_reviews: 'Avis à rédiger',
+      completed_reviews_quick: 'Approbations récentes',
+      completed_reviews: 'Approbation des avis',
+      reviews: 'Approbation des avis',
+    }[type] || 'Scan en cours';
+  }
+  function scanHeading(scan) {
+    const base = scanTitle(scan.type);
+    if (Array.isArray(scan.steps) && scan.steps.length > 1) {
+      const prefix = scan.routine === 'full' ? 'Scan complet' : scan.routine === 'quick' ? 'Scan rapide' : 'Tournée';
+      return `${prefix} (${(scan.stepIndex || 0) + 1}/${scan.steps.length}) · ${base}`;
+    }
+    return base;
   }
   function scheduleNavigation(scan, result) {
     const scanId = scan.id;
     const end = Date.now() + result.delayMs;
+    const nextLabel = result.nextStep ? 'Étape suivante' : 'Page suivante';
     countdown = setInterval(async () => {
       const remaining = end - Date.now();
-      showHUD(scanTitle(scan.type), `${result.summary} Page suivante dans ${Math.max(0, remaining / 1000).toFixed(1)} s.`, scanId);
+      showHUD(scanHeading(scan), `${result.summary} ${nextLabel} dans ${Math.max(0, remaining / 1000).toFixed(1)} s.`, scanId);
       if (remaining > 0) return;
       clearInterval(countdown); countdown = null;
       try {

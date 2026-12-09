@@ -74,7 +74,7 @@
 
 ### `ItemDetailPanel` (`lib/ui/widgets/item_detail_panel.dart`)
 * **Usage :** Colonne de droite sur desktop ou écran plein sur mobile.
-* **Mise en page :** En-tête compact fixe (miniature 60x60, titre, ligne de métadonnées `ASIN · prix · date · Amazon`, sélecteur d'étape en menu déroulant compact et raccourci devenir) suivi de **3 onglets** :
+* **Mise en page :** En-tête compact fixe (miniature 60x60, titre, ligne de métadonnées `ASIN · prix · date · Amazon`, sélecteur d'étape en menu déroulant compact, raccourci devenir et bouton `Fiche Amazon` ouvrant `https://www.amazon.fr/dp/<ASIN>`) suivi de **3 onglets** :
   - **Avis & IA** : affiche `AiReviewSection` (avec consigne ponctuelle repliable) en premier dès qu'un avis IA est prêt ou demandé, puis `ReviewEditor` (sans doublon du bouton de téléchargement des photos).
   - **Photos (N)** : `PhotoGallery` (bandeau d'information affiché uniquement après nettoyage).
   - **Devenir & Infos** : `ProductDispositionEditor` et carte de synthèse des informations Amazon.
@@ -118,7 +118,11 @@
 
 ### Extension Chromium
 
-`extension/popup/popup.html` conserve le thème sombre et l’accent vert sur 340 px de large. Les trois actions (historique, nouveautés, avis) sont de vrais boutons accessibles au clavier ; les deux anciennes actions d’avis redondantes sont réunies. La configuration contient l'adresse du serveur de l'instance et un jeton d'accès de portée `import` ; « Enregistrer et vérifier » affiche le nom du foyer joint ou la raison du refus. La configuration se replie après connexion, le badge ne montre pas le jeton, les erreurs utilisent une région `aria-live`. Arrêt rouge, reprise cyan et focus visible. La prévisualisation locale simule les API Chrome et utilise uniquement des données fictives (`preview:popup`).
+`extension/popup/popup.html` conserve le thème sombre (`#0B1120` / `#0F172A`) et l’accent émeraude `#10B981` sur 356 px de large :
+- **Bloc Mode automatique (`auto-box`)** : double programmation repliable (*Scan rapide* émeraude `#34D399` toutes les 2–12 h, *Scan complet* bleu `#7DD3FC` toutes les 24 h à 1 semaine) avec interrupteurs accessibles (`.switch-wrap`), cases à cocher des étapes, choix d'ouverture (*2e onglet séparé* ou *Fenêtre séparée dédiée* + fermeture automatique en fin de tournée + pause nocturne facultative) et bouton rapide `Tournée rapide ▶`.
+- **Alerte reconnexion Amazon (`auth-alert-box`)** : encart ambre (`#F59E0B` / `#FBBF24`) affiché lorsque le disjoncteur suspend les minuteries automatiques après une demande de mot de passe ou CAPTCHA Amazon, accompagné d'un badge `!` orange (`#D97706`) sur l'icône du navigateur.
+- **Actions manuelles** : bouton ambre `Actualiser les statistiques du compte` (`/vine/account`), actions rapides du quotidien (*Nouvelles commandes*, *Avis à rédiger*, *Approbations récentes*) et tiroir repliable `Scans complets d'historique` (*Tous les avis*, *Historique complet des commandes*).
+- **Connexion au serveur** : adresse de l'instance et jeton d'accès de portée `import` ; « Enregistrer et vérifier » affiche le nom du foyer joint ou la raison du refus. La prévisualisation locale simule les API Chrome avec uniquement des données fictives (`preview:popup`, paramètres `?state=setup|configured|running|paused|auth`).
 
 ### Android natif
 

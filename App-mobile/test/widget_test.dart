@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:vine_app/core/services/auth_service.dart';
 import 'package:vine_app/main.dart';
+import 'package:vine_app/models/vine_item.dart';
 import 'package:vine_app/ui/screens/settings_screen.dart';
+import 'package:vine_app/ui/widgets/item_detail_panel.dart';
 
 import 'support/fake_api.dart';
 
@@ -137,6 +139,44 @@ void main() {
     expect(find.text('Informations Amazon'), findsOneWidget);
 
     expect(api.count('GET /v1/items'), greaterThanOrEqualTo(1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Le bouton Fiche Amazon ouvre l’URL produit canonique pour un ASIN valide', (tester) async {
+    expect(amazonProductUri('../bad'), isNull);
+    expect(amazonProductUri('B0TEST0001').toString(), 'https://www.amazon.fr/dp/B0TEST0001');
+
+    Uri? openedUri;
+    final product = VineItem(
+      id: 'B0TEST0001',
+      asin: 'B0TEST0001',
+      title: 'Lampe de bureau',
+      imageUrl: '',
+      orderDate: DateTime(2026, 11, 2),
+      createdAt: DateTime(2026, 11, 2),
+      updatedAt: DateTime(2026, 11, 2),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ItemDetailPanel(
+            item: product,
+            onOpenProductUrl: (uri) async {
+              openedUri = uri;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Fiche Amazon'), findsOneWidget);
+    await tester.tap(find.text('Fiche Amazon'));
+    await tester.pump();
+
+    expect(openedUri, Uri.parse('https://www.amazon.fr/dp/B0TEST0001'));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

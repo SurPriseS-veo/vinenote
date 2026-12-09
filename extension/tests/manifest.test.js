@@ -26,3 +26,13 @@ test('the manifest carries no private key material', () => {
   assert.doesNotMatch(text, /PRIVATE KEY/);
   assert.throws(() => crypto.createPrivateKey({ key: Buffer.from(manifest.key, 'base64'), format: 'der', type: 'pkcs8' }));
 });
+
+test('content scripts target only orders, reviews and account pages, leaving /vine/vine-items untouched', () => {
+  assert.ok(manifest.permissions.includes('alarms'));
+  assert.ok(!manifest.permissions.includes('tabs'));
+  const matches = manifest.content_scripts.flatMap(entry => entry.matches);
+  assert.ok(matches.some(pattern => pattern.includes('/vine/account*')));
+  assert.ok(matches.some(pattern => pattern.includes('/vine/orders*')));
+  assert.ok(matches.some(pattern => pattern.includes('/vine/vine-reviews*')));
+  assert.ok(matches.every(pattern => !pattern.endsWith('/vine/*') && !pattern.includes('vine-items')));
+});

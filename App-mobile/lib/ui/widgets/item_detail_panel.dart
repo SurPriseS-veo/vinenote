@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/services/items_service.dart';
@@ -93,14 +94,23 @@ class _LiveItemDetailPanelState extends State<LiveItemDetailPanel> {
 
 enum _DetailTab { review, photos, disposition }
 
+/// URL canonique de la fiche produit Amazon à partir de l'ASIN validé.
+Uri? amazonProductUri(String asin) {
+  final normalized = asin.trim().toUpperCase();
+  if (!RegExp(r'^[A-Z0-9]{10}$').hasMatch(normalized)) return null;
+  return Uri.https('www.amazon.fr', '/dp/$normalized');
+}
+
 class ItemDetailPanel extends StatefulWidget {
   final VineItem item;
   final VoidCallback? onBackMobile;
+  final Future<bool> Function(Uri uri)? onOpenProductUrl;
 
   const ItemDetailPanel({
     super.key,
     required this.item,
     this.onBackMobile,
+    this.onOpenProductUrl,
   });
 
   @override
@@ -159,6 +169,37 @@ class _ItemDetailPanelState extends State<ItemDetailPanel> {
       }
     } catch (_) {
       // Presse-papier indisponible.
+    }
+  }
+
+  Future<void> _openAmazonProduct() async {
+    final uri = amazonProductUri(widget.item.asin);
+    if (uri == null) return;
+    try {
+      final opened = widget.onOpenProductUrl != null
+          ? await widget.onOpenProductUrl!(uri)
+          : await launchUrl(
+              uri,
+              mode: LaunchMode.externalApplication,
+              webOnlyWindowName: '_blank',
+            );
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible d’ouvrir la fiche Amazon.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible d’ouvrir la fiche Amazon.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
     }
   }
 
@@ -423,6 +464,37 @@ class _ItemDetailPanelState extends State<ItemDetailPanel> {
                   ),
                 ),
               ),
+              if (amazonProductUri(item.asin) != null)
+                Tooltip(
+                  message: 'Ouvrir la fiche produit sur Amazon',
+                  child: InkWell(
+                    onTap: _openAmazonProduct,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF334155)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.open_in_new_rounded, size: 13, color: Color(0xFF34D399)),
+                          SizedBox(width: 6),
+                          Text(
+                            'Fiche Amazon',
+                            style: TextStyle(
+                              color: Color(0xFF34D399),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ],

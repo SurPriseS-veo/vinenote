@@ -79,6 +79,67 @@ test('account parsing never fabricates targets, tax year or timestamps', () => {
   const stats = extractAccountStatsFromDOM({ body: { innerText: 'Mon statut Vine Argent\nOr disponible après évaluation\nNombre total de commentaires 0' } });
   assert.deepEqual(stats, { tier: 'Argent', totalReviews: 0 });
 });
+test('account parsing extracts full French Vine account metrics including targets and ETV', () => {
+  const innerText = [
+    'Mon statut Vine : Or',
+    'Testeur Vine depuis : 24\u00a0juil.\u00a02025',
+    "Période d’évaluation : 19 févr. 2026 - 18 août 2026 (1 jour restant)",
+    'Nombre total de commentaires 114',
+    'Évaluez au moins 80 articles Vine',
+    'Ratio commentaire/commande 91,5 %',
+    'Conservez un taux d’évaluation d’au moins 90 % de vos commandes',
+    'Évaluer le score de perspicacité\nExcellent',
+    'Commentaires avec des médias 65,9\u00a0%',
+    '2026 3\u00a0420,50\u00a0€ (estimation)',
+  ].join('\n');
+  assert.deepEqual(extractAccountStatsFromDOM({ body: { innerText } }), {
+    tier: 'Or',
+    sinceDate: '24 juil. 2025',
+    evaluationPeriod: '19 févr. 2026 - 18 août 2026 (1 jour restant)',
+    daysRemaining: 1,
+    periodStartDate: '19 févr. 2026',
+    periodEndDate: '18 août 2026',
+    totalReviews: 114,
+    reviewsTarget: 80,
+    reviewRatio: '91,5 %',
+    reviewRatioTarget: '90 %',
+    insightScore: 'Excellent',
+    mediaPercentage: '65,9 %',
+    taxYear: '2026',
+    taxAmount: '3 420,50 €',
+  });
+});
+test('schedule validation enforces bounds, deduplicates steps and applies jitter and night pause', () => {
+  const { validateSchedule, computeNextRunAt } = require('../scripts/shared.js');
+  const s = validateSchedule({
+    quickEnabled: true,
+    quickHours: 4,
+    quickSteps: ['pending_reviews', 'orders_quick', 'orders_full', 'account_stats'],
+    fullEnabled: true,
+    fullHours: 24,
+    fullSteps: ['completed_reviews_quick', 'completed_reviews', 'account_stats'],
+    openMode: 'window',
+    closeOnFinish: true,
+    nightPause: true,
+  });
+  assert.deepEqual(s.quickSteps, ['account_stats', 'orders_full', 'pending_reviews']);
+  assert.deepEqual(s.fullSteps, ['account_stats', 'completed_reviews']);
+  assert.equal(s.openMode, 'window');
+  assert.throws(() => validateSchedule({ quickEnabled: true, quickSteps: [] }), /au moins une étape/);
+  assert.throws(() => validateSchedule({ quickHours: 0 }), /intervalle/);
+
+  const base = new Date(2026, 11, 9, 12, 0, 0, 0).getTime();
+  const low = computeNextRunAt(4, base, { random: () => 0 });
+  const high = computeNextRunAt(4, base, { random: () => 1 });
+  assert.equal(low, base + Math.round(4 * 3600 * 1000 * 0.8));
+  assert.equal(high, base + Math.round(4 * 3600 * 1000 * 1.2));
+
+  // Échéance tombant à 01h00 avec pause nocturne : reportée après 08h05 le matin même.
+  const lateEvening = new Date(2026, 11, 9, 21, 0, 0, 0).getTime();
+  const deferred = new Date(computeNextRunAt(4, lateEvening, { nightPause: true, random: () => 0.5 }));
+  assert.equal(deferred.getHours(), 8);
+  assert.ok(deferred.getMinutes() >= 5 && deferred.getMinutes() <= 40);
+});
 test('the server is the one the user entered, reduced to its origin; page origins are validated', () => {
   const cfg = { serverUrl: 'https://vinenote.exemple.fr/', token: 'vnt_' + 'a'.repeat(64), minDelay: 2, maxDelay: 3 };
   assert.equal(validateConfig(cfg).serverUrl, 'https://vinenote.exemple.fr');

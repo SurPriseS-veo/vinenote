@@ -113,3 +113,66 @@ test('a refusal never looks like a success', async () => {
   assert.match(invalid.text('statusMsg'), /jeton/);
   assert.deepEqual(invalid.saved(), {});
 });
+
+test('popup manages automatic double schedule, auth suspension recovery and account stats scan', async () => {
+  let savedSchedule = null;
+  let resumedAuth = false;
+  let started = null;
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', checked: false, textContent: '', className: '', style: {}, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } });
+    return elements.get(id);
+  };
+  let loaded;
+  const chrome = {
+    runtime: { sendMessage: async request => {
+      if (request.action === 'get_configuration') return { success: true, configuration: stored, connectionChecked: true };
+      if (request.action === 'get_context') {
+        return {
+          success: true,
+          configured: true,
+          scanState: null,
+          schedule: savedSchedule || { quickEnabled: false, quickHours: 4, quickSteps: ['account_stats', 'orders_quick'], fullEnabled: false, fullHours: 24, fullSteps: ['account_stats', 'completed_reviews'], openMode: 'tab', closeOnFinish: true, nightPause: false },
+          scheduleState: { suspendedForAuth: !resumedAuth, quickNextAt: Date.now() + 3600000, fullNextAt: null },
+        };
+      }
+      if (request.action === 'save_schedule') {
+        savedSchedule = request.schedule;
+        return { success: true, schedule: savedSchedule, scheduleState: { suspendedForAuth: false, quickNextAt: Date.now() + 4 * 3600000, fullNextAt: null } };
+      }
+      if (request.action === 'resume_auto_after_auth') {
+        resumedAuth = true;
+        return { success: true, schedule: savedSchedule || { quickEnabled: true, quickHours: 4, quickSteps: ['account_stats'], fullEnabled: false, fullHours: 24, fullSteps: ['account_stats'], openMode: 'tab', closeOnFinish: true, nightPause: false }, scheduleState: { suspendedForAuth: false, quickNextAt: Date.now() + 3600000 } };
+      }
+      if (request.action === 'start_scan' || request.action === 'start_routine') {
+        started = request;
+        return { success: true };
+      }
+      return { success: false, error: 'Action inattendue.' };
+    } },
+    permissions: { request: async () => true },
+  };
+  const context = vm.createContext({ URL, console, chrome, setInterval: () => 0,
+    window: { close() {} },
+    document: { getElementById: element, addEventListener: (name, listener) => { loaded = listener; } } });
+  for (const file of ['../scripts/shared.js', '../popup/popup.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), context);
+
+  await loaded();
+  assert.equal(element('authAlertBox').style.display, 'block');
+  await element('btnResumeAutoAuth').onclick();
+  assert.equal(element('authAlertBox').style.display, 'none');
+
+  element('quickEnabled').checked = true;
+  element('quickHours').value = '6';
+  await element('quickEnabled').onchange();
+  assert.equal(savedSchedule.quickEnabled, true);
+  assert.equal(savedSchedule.quickHours, 6);
+  assert.match(element('quickStatusText').textContent, /Toutes les 6 h/);
+
+  await element('btnAccountStatsScan').onclick();
+  assert.equal(started.scanType, 'account_stats');
+
+  await element('btnRunRoutineQuick').onclick();
+  assert.equal(started.action, 'start_routine');
+  assert.equal(started.routine, 'quick');
+});

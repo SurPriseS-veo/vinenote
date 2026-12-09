@@ -5,9 +5,9 @@
   <title>VineNote — Synchronisation</title>
   <style>
     body {
-      width: 340px;
+      width: 356px;
       margin: 0;
-      padding: 16px;
+      padding: 15px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background-color: #0b1120;
       color: #f8fafc;
@@ -15,7 +15,7 @@
     }
     h2 {
       font-size: 15px;
-      margin: 0 0 14px 0;
+      margin: 0 0 12px 0;
       color: #10b981;
       display: flex;
       align-items: center;
@@ -35,7 +35,7 @@
       text-transform: uppercase;
       letter-spacing: 0.5px;
       color: #94a3b8;
-      margin: 14px 0 8px 0;
+      margin: 13px 0 7px 0;
       font-weight: 700;
     }
     .card-action {
@@ -45,10 +45,10 @@
       background: #0f172a;
       border: 1px solid #1e293b;
       border-radius: 10px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
+      padding: 9px 11px;
+      margin-bottom: 7px;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: all 0.18s ease;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -58,16 +58,29 @@
       border-color: #10b981;
       transform: translateY(-1px);
     }
-    button:focus-visible {
+    .card-action.blue-accent {
+      border-color: #0284c744;
+    }
+    .card-action.blue-accent:hover {
+      border-color: #38bdf8;
+    }
+    .card-action.amber-accent {
+      border-color: #f59e0b44;
+    }
+    .card-action.amber-accent:hover {
+      border-color: #f59e0b;
+    }
+    button:focus-visible, select:focus-visible, input:focus-visible {
       outline: 2px solid #34d399;
-      outline-offset: 3px;
+      outline-offset: 2px;
     }
     .card-action .icon {
-      font-size: 20px;
+      font-size: 18px;
       line-height: 1;
     }
     .card-action .info {
       flex: 1;
+      min-width: 0;
     }
     .card-action .info, .card-action .title, .card-action .desc { display: block; }
     .card-action .title {
@@ -86,8 +99,8 @@
       background: #0f172a;
       border: 1px solid #38bdf8;
       border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 12px;
+      padding: 11px;
+      margin-bottom: 11px;
       text-align: center;
     }
     .active-scan-title {
@@ -103,7 +116,42 @@
     .active-scan-desc {
       font-size: 11px;
       color: #94a3b8;
-      margin-bottom: 10px;
+      margin-bottom: 9px;
+      line-height: 1.35;
+    }
+    .auth-alert-box {
+      display: none;
+      background: #f59e0b18;
+      border: 1px solid #f59e0b88;
+      border-radius: 10px;
+      padding: 11px;
+      margin-bottom: 11px;
+    }
+    .auth-alert-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fbbf24;
+      margin-bottom: 4px;
+    }
+    .auth-alert-desc {
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.35;
+      margin-bottom: 8px;
+    }
+    .btn-amber {
+      width: 100%;
+      background: #f59e0b2b;
+      border: 1px solid #f59e0b;
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .btn-amber:hover {
+      background: #f59e0b44;
     }
     .btn-stop {
       background: #ef444422;
@@ -121,6 +169,198 @@
     }
     .btn-resume { background: #0284c722; border-color: #38bdf8; color: #7dd3fc; }
     .btn-resume:hover { background: #0284c744; }
+
+    /* Bloc Mode Automatique */
+    .auto-box {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 11px;
+      padding: 11px;
+      margin-bottom: 10px;
+    }
+    .auto-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .auto-header-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #f8fafc;
+    }
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      font-size: 11px;
+      color: #7dd3fc;
+      cursor: pointer;
+    }
+    .link-btn:hover {
+      text-decoration: underline;
+    }
+    .cadence-card {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+    }
+    .cadence-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cadence-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #34d399;
+    }
+    .cadence-name.blue {
+      color: #7dd3fc;
+    }
+    .cadence-sub {
+      font-size: 10.5px;
+      color: #94a3b8;
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+    .switch-wrap {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+      margin: 0;
+    }
+    .switch-wrap input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      top: 3px;
+      background-color: #ffffff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .switch-wrap input:checked + .switch-slider {
+      background-color: #10b981;
+    }
+    .switch-wrap input:checked + .switch-slider.blue {
+      background-color: #0284c7;
+    }
+    .switch-wrap input:checked + .switch-slider::before {
+      transform: translateX(16px);
+    }
+    .cadence-details {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #1e293b;
+    }
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .row-between label {
+      margin: 0;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    select {
+      background-color: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-size: 11px;
+      font-family: inherit;
+    }
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 11px;
+      color: #cbd5e1;
+      cursor: pointer;
+      margin: 0;
+      line-height: 1.3;
+    }
+    .check-item input[type="checkbox"] {
+      width: auto;
+      margin: 1px 0 0 0;
+      padding: 0;
+      accent-color: #10b981;
+    }
+    .auto-extra {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+    }
+    .auto-extra-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+    .auto-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 4px;
+      font-size: 10.5px;
+      color: #94a3b8;
+    }
+    .last-run-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .btn-run-now {
+      background: #10b98122;
+      border: 1px solid #10b98177;
+      color: #34d399;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .btn-run-now:hover {
+      background: #10b98138;
+    }
+
     .field {
       margin-bottom: 10px;
     }
@@ -130,7 +370,7 @@
       margin-bottom: 3px;
       color: #94a3b8;
     }
-    input {
+    input[type="text"], input[type="password"], input[type="number"] {
       width: 100%;
       box-sizing: border-box;
       padding: 7px 10px;
@@ -140,7 +380,7 @@
       color: #fff;
       font-size: 12px;
     }
-    input:focus {
+    input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus {
       outline: none;
       border-color: #10b981;
     }
@@ -168,7 +408,7 @@
       cursor: pointer;
       text-decoration: underline;
       display: inline-block;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
     .delay-row {
       display: flex;
@@ -176,10 +416,10 @@
       font-size: 11px;
       color: #94a3b8;
       align-items: center;
-      margin-top: 6px;
+      margin-top: 5px;
     }
-    .delay-row input {
-      width: 50px;
+    .delay-row input[type="number"] {
+      width: 54px;
       text-align: center;
       padding: 4px;
     }
@@ -188,6 +428,7 @@
       font-size: 11px;
       text-align: center;
       display: none;
+      line-height: 1.35;
     }
     .field-hint {
       margin-top: 4px;
@@ -206,53 +447,171 @@
     <span id="foyerBadge" class="badge-foyer">Non configuré</span>
   </h2>
 
+  <!-- ALERTE SUSPENSION RECONNEXION AMAZON -->
+  <div id="authAlertBox" class="auth-alert-box">
+    <div class="auth-alert-title">⚠️ Scans auto suspendus (Amazon)</div>
+    <div class="auth-alert-desc">Amazon a demandé une reconnexion ou une vérification. Les minuteries sont coupées pour rester discret.</div>
+    <button type="button" id="btnResumeAutoAuth" class="btn-amber">Je suis reconnecté → Réactiver</button>
+  </div>
+
   <!-- BANDEAU SCAN EN COURS -->
   <div id="activeScanBox" class="active-scan-box">
     <div class="active-scan-title">
       <span class="spinner">⚡</span> <span id="activeScanLabel">Scan en cours...</span>
     </div>
-    <div id="activeScanDesc" class="active-scan-desc">Navigation automatique en arrière-plan...</div>
-    <button id="stopScanBtn" class="btn-stop">⏹️ Arrêter le scan</button>
-    <button id="resumeScanBtn" class="btn-stop btn-resume">Reprendre</button>
+    <div id="activeScanDesc" class="active-scan-desc">Navigation automatique...</div>
+    <button type="button" id="stopScanBtn" class="btn-stop">⏹️ Arrêter</button>
+    <button type="button" id="resumeScanBtn" class="btn-stop btn-resume">Reprendre</button>
   </div>
 
-  <!-- COMMANDES -->
-  <div class="section-title">📦 Commandes Amazon Vine</div>
+  <!-- MODE AUTOMATIQUE (DOUBLE CADENCE : RAPIDE + COMPLET) -->
+  <div class="auto-box">
+    <div class="auto-header">
+      <span class="auto-header-title">⏱️ Mode automatique</span>
+      <button type="button" id="btnToggleAutoDetails" class="link-btn" aria-expanded="false">Configurer les étapes ▾</button>
+    </div>
+
+    <!-- Cadence 1 : Scan Rapide -->
+    <div class="cadence-card">
+      <div class="cadence-top">
+        <div>
+          <div class="cadence-name">Scan rapide</div>
+          <div id="quickStatusText" class="cadence-sub">Désactivé</div>
+        </div>
+        <label class="switch-wrap" title="Activer le scan rapide automatique">
+          <input type="checkbox" id="quickEnabled">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+      <div id="quickDetailsBox" class="cadence-details" style="display: none;">
+        <div class="row-between">
+          <label for="quickHours">Intervalle (±20 % d’aléa) :</label>
+          <select id="quickHours">
+            <option value="2">Toutes les 2 h</option>
+            <option value="4" selected>Toutes les 4 h</option>
+            <option value="6">Toutes les 6 h</option>
+            <option value="12">Toutes les 12 h</option>
+          </select>
+        </div>
+        <div class="check-list">
+          <label class="check-item"><input type="checkbox" id="quickStepStats" checked> Statistiques du compte (/vine/account)</label>
+          <label class="check-item"><input type="checkbox" id="quickStepOrders" checked> Nouvelles commandes (scan rapide)</label>
+          <label class="check-item"><input type="checkbox" id="quickStepPending" checked> Avis à rédiger (Reçu / Avis rédigé)</label>
+          <label class="check-item"><input type="checkbox" id="quickStepCompletedQuick"> Approbations récentes (premières pages)</label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cadence 2 : Scan Complet -->
+    <div class="cadence-card">
+      <div class="cadence-top">
+        <div>
+          <div class="cadence-name blue">Scan complet</div>
+          <div id="fullStatusText" class="cadence-sub">Désactivé</div>
+        </div>
+        <label class="switch-wrap" title="Activer le scan complet automatique">
+          <input type="checkbox" id="fullEnabled">
+          <span class="switch-slider blue"></span>
+        </label>
+      </div>
+      <div id="fullDetailsBox" class="cadence-details" style="display: none;">
+        <div class="row-between">
+          <label for="fullHours">Intervalle (±20 % d’aléa) :</label>
+          <select id="fullHours">
+            <option value="24" selected>1 fois / jour (24 h)</option>
+            <option value="48">Tous les 2 jours</option>
+            <option value="72">Tous les 3 jours</option>
+            <option value="168">1 fois / semaine</option>
+          </select>
+        </div>
+        <div class="check-list">
+          <label class="check-item"><input type="checkbox" id="fullStepStats" checked> Statistiques du compte (/vine/account)</label>
+          <label class="check-item"><input type="checkbox" id="fullStepPending" checked> Avis à rédiger (Reçu / Avis rédigé)</label>
+          <label class="check-item"><input type="checkbox" id="fullStepCompleted" checked> Approbation de tous les avis envoyés</label>
+          <label class="check-item"><input type="checkbox" id="fullStepOrdersFull"> Réimporter tout l’historique des commandes</label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Options de cohabitation avec une autre extension & discrétion -->
+    <div id="autoExtraBox" class="auto-extra" style="display: none;">
+      <div class="auto-extra-title">Cohabitation &amp; discrétion Amazon</div>
+      <div class="row-between">
+        <label for="openMode">Ouverture :</label>
+        <select id="openMode">
+          <option value="tab" selected>2e onglet séparé</option>
+          <option value="window">Fenêtre séparée dédiée</option>
+        </select>
+      </div>
+      <div class="check-list">
+        <label class="check-item"><input type="checkbox" id="closeOnFinish" checked> Refermer l’onglet / la fenêtre dès la fin du scan</label>
+        <label class="check-item"><input type="checkbox" id="nightPause"> Pause nocturne (aucun scan auto entre 23h et 08h)</label>
+      </div>
+    </div>
+
+    <div class="auto-footer">
+      <span id="lastAutoRunText" class="last-run-text">Aucun scan auto récent</span>
+      <button type="button" id="btnRunRoutineQuick" class="btn-run-now" title="Exécuter tout de suite les étapes cochées du scan rapide">Tournée rapide ▶</button>
+    </div>
+  </div>
+
+  <!-- COMPTE & ACTIONS QUOTIDIENNES -->
+  <div class="section-title">📊 Compte &amp; synchronisation ciblée</div>
+
+  <button type="button" id="btnAccountStatsScan" class="card-action amber-accent">
+    <span class="icon" aria-hidden="true">🏆</span>
+    <span class="info">
+      <span class="title" style="color: #fcd34d;">Actualiser les statistiques du compte</span>
+      <span class="desc">Lit /vine/account : statut Or/Argent, ratio, jours avant évaluation et valeur fiscale.</span>
+    </span>
+  </button>
 
   <button type="button" id="btnOrdersQuick" class="card-action">
     <span class="icon" aria-hidden="true">⚡</span>
     <span class="info">
       <span class="title">Importer les nouvelles commandes</span>
-      <span class="desc">Lit les commandes les plus récentes et s’arrête dès qu’il retrouve une commande déjà importée. Rapide.</span>
+      <span class="desc">Lit les commandes récentes et s’arrête dès qu’il retrouve une commande connue.</span>
     </span>
   </button>
 
-  <button type="button" id="btnOrdersFull" class="card-action">
-    <span class="icon" aria-hidden="true">🗂️</span>
-    <span class="info">
-      <span class="title">Réimporter tout l’historique</span>
-      <span class="desc">Parcourt toutes les pages de commandes et met à jour titres, prix et dates. Long.</span>
-    </span>
-  </button>
-
-  <!-- AVIS -->
-  <div class="section-title">📝 Avis Amazon Vine</div>
-
-  <button type="button" id="btnPendingReviewsScan" class="card-action" style="border-color: #0284c744;">
+  <button type="button" id="btnPendingReviewsScan" class="card-action blue-accent">
     <span class="icon" aria-hidden="true">✍️</span>
     <span class="info">
       <span class="title" style="color: #7dd3fc;">Mettre à jour les avis à rédiger</span>
-      <span class="desc">Lit toute la liste Amazon « avis à rédiger » : les articles listés passent en « Reçu », ceux qui en sont sortis depuis le dernier passage passent en « Avis rédigé ». Rapide.</span>
+      <span class="desc">Articles présents → « Reçu », articles sortis de la liste → « Avis rédigé ».</span>
     </span>
   </button>
 
-  <button type="button" id="btnCompletedReviewsScan" class="card-action" style="border-color: #0284c744;">
-    <span class="icon" aria-hidden="true">✅</span>
+  <button type="button" id="btnCompletedReviewsQuickScan" class="card-action blue-accent">
+    <span class="icon" aria-hidden="true">🔎</span>
     <span class="info">
-      <span class="title" style="color: #7dd3fc;">Vérifier l’approbation de tous les avis</span>
-      <span class="desc">Relit chaque avis envoyé : approuvé, en attente ou refusé par Amazon. Long.</span>
+      <span class="title" style="color: #7dd3fc;">Vérifier les approbations récentes</span>
+      <span class="desc">Vérifie les derniers avis soumis sans relire tout l’historique. Rapide.</span>
     </span>
   </button>
+
+  <!-- SCANS D'HISTORIQUE COMPLET (PLIABLE) -->
+  <div class="section-title" style="margin-top: 10px;">
+    <button type="button" id="toggleHistoryScans" class="config-toggle" aria-expanded="false">🗂️ Scans complets d’historique ▾</button>
+  </div>
+
+  <div id="historyScansSection" style="display: none;">
+    <button type="button" id="btnCompletedReviewsScan" class="card-action blue-accent">
+      <span class="icon" aria-hidden="true">✅</span>
+      <span class="info">
+        <span class="title" style="color: #7dd3fc;">Vérifier l’approbation de tous les avis</span>
+        <span class="desc">Relit toutes les pages d’avis envoyés depuis le début. Long.</span>
+      </span>
+    </button>
+
+    <button type="button" id="btnOrdersFull" class="card-action">
+      <span class="icon" aria-hidden="true">🗂️</span>
+      <span class="info">
+        <span class="title">Réimporter tout l’historique des commandes</span>
+        <span class="desc">Parcourt toutes les pages de commandes (titres, prix et dates). Long.</span>
+      </span>
+    </button>
+  </div>
 
   <!-- CONFIGURATION DU DÉLAI ALÉATOIRE -->
   <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
@@ -266,7 +625,7 @@
   </div>
 
   <!-- CONNEXION AU SERVEUR VINENOTE (PLIABLE) -->
-  <div class="section-title" style="margin-top: 16px;">
+  <div class="section-title" style="margin-top: 14px;">
     <button type="button" id="toggleConfig" class="config-toggle" aria-expanded="false" aria-controls="configSection">⚙️ Connexion au serveur</button>
   </div>
 
@@ -283,7 +642,7 @@
       <div class="field-hint">Jeton de portée « import », créé dans VineNote. Il reste sur cet appareil.</div>
     </div>
 
-    <button id="saveBtn" class="btn-save">Enregistrer et vérifier</button>
+    <button type="button" id="saveBtn" class="btn-save">Enregistrer et vérifier</button>
   </div>
 
   <div id="statusMsg" class="status-msg" role="status" aria-live="polite"></div>

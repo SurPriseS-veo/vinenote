@@ -1,5 +1,12 @@
 # Journal des changements
 
+## 2.6.0
+
+- **Extension — Mode automatique à double cadence** : programmation indépendante d'un *Scan rapide* (toutes les 2 à 12 h) et d'un *Scan complet* (toutes les 24 h à 1 semaine) via `chrome.alarms`, avec aléa de ±20 % sur l'intervalle, étapes cochables à la carte, priorité automatique au scan complet et option de pause nocturne (23h–08h).
+- **Extension — Cohabitation et disjoncteur Amazon** : aucune injection sur `/vine/vine-items` afin de ne gêner aucune autre extension Vine ; ouverture systématique dans un 2e onglet séparé ou une fenêtre séparée dédiée (refermés en fin de tournée) ; suspension automatique des minuteries et badge `!` si Amazon demande une reconnexion ou une vérification.
+- **Extension — Statistiques du compte et approbations récentes** : bouton dédié pour synchroniser `/vine/account` (avec attente du chargement des jauges JavaScript, objectifs et valeur fiscale) et nouveau scan *Approbations récentes* qui s'arrête dès qu'une page d'avis envoyés n'a plus de changement ni d'avis en attente.
+- **Fiche article** : bouton *Fiche Amazon* dans l'en-tête pour ouvrir directement la page produit (`https://www.amazon.fr/dp/<ASIN>`).
+
 ## 2.5.1
 
 - **Bouton retour du navigateur (Web / PWA)** : corrige la sortie involontaire de l'application au retour arrière (en particulier sur mobile et après un premier retour). L'historique n'est désormais modifié que sur une vraie activation utilisateur (`pointerup` / `click` / `keydown`) et reste synchronisé avec chaque fiche mobile, écran Paramètres ou fenêtre ouverte.

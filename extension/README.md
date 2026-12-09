@@ -20,11 +20,18 @@ L'extension porte une identité fixe : la clé publique de son manifeste (`key`)
 
 Le jeton reste dans `chrome.storage.local`, réservé aux contextes de l'extension par `TRUSTED_CONTEXTS`. Les scripts injectés sur Amazon n'y ont pas accès ; ils envoient seulement les données extraites au service worker, seul à parler au serveur. Le jeton ne figure ni dans les articles ni dans l'état d'un scan. Un jeton compromis se révoque dans VineNote, sans toucher aux autres.
 
-## Synchronisation et reprise
+## Synchronisation, mode automatique et reprise
 
 - Les requêtes vont à `<adresse>/v1/import/…`, authentifiées par `Authorization: Bearer <jeton>`. Une redirection HTTP est refusée.
-- Le scan rapide synchronise la page courante, puis s'arrête si le serveur y signale un article qu'il connaissait déjà ; les articles envoyés par le scan lui-même ne comptent pas. Une page renvoyée après une réponse perdue ne décide jamais de l'arrêt : le scan lit la page suivante.
-- Chaque scan possède son onglet, son identifiant et sa page de reprise. En cas d'erreur, le bouton **Reprendre** ouvre la page encore à traiter ; le serveur rend les réimportations idempotentes.
+- Les scripts de contenu ne sont injectés que sur `/vine/orders*`, `/vine/vine-orders*`, `/vine/vine-reviews*` et `/vine/account*` : l'extension n'exécute aucun code sur `/vine/vine-items` afin de cohabiter sans interférence avec une autre extension Vine dans le même navigateur.
+- **Statistiques du compte (`/vine/account`)** : synchronisables en un clic depuis le popup ou lors d'une tournée automatique, avec attente du chargement des jauges JavaScript (statut Or/Argent, période d'évaluation, jours restants, commentaires et objectif, ratio et objectif, perspicacité, % médias, valeur fiscale estimée).
+- **Mode automatique à double cadence (`chrome.alarms`)** :
+  - **Scan rapide** (toutes les 2 à 12 h, avec aléa de ±20 % pour ne jamais interroger Amazon à heure fixe) : étapes au choix parmi statistiques du compte, nouvelles commandes, avis à rédiger et approbations récentes.
+  - **Scan complet** (toutes les 24 h à 1 semaine, ±20 % d'aléa) : étapes au choix parmi statistiques du compte, avis à rédiger, approbation de tous les avis envoyés et réimport de l'historique des commandes. Quand le scan complet est imminent, le scan rapide s'efface pour éviter tout doublon.
+  - **Cohabitation & discrétion** : chaque scan ouvre toujours un **2e onglet séparé** (ou une **fenêtre séparée dédiée**) sans jamais détourner un onglet Amazon existant, puis le referme automatiquement à la fin si l'option est cochée. Une option de pause nocturne (23h–08h) est disponible.
+  - **Disjoncteur de reconnexion** : si Amazon redirige hors de `/vine/*` (demande de mot de passe ou CAPTCHA) ou affiche un formulaire de connexion, les deux minuteries automatiques sont immédiatement coupées et un badge `!` orange s'affiche jusqu'à réactivation manuelle après reconnexion.
+- Le scan rapide des commandes s'arrête dès que le serveur signale un article qu'il connaissait déjà (hors ceux envoyés par le scan lui-même). Le scan d'approbations récentes s'arrête dès qu'une page ne comporte aucun changement ni avis encore en attente de modération (plafond 5 pages).
+- Chaque scan possède son onglet, son identifiant et sa page de reprise. En cas d'erreur, le bouton **Reprendre** rouvre l'étape et la page encore à traiter ; le serveur rend les réimportations idempotentes.
 - Le message de succès indique le nombre exact d'articles acceptés et de modifications. Une erreur réseau, un refus d'accès ou un lot incomplet ne devient jamais un succès.
 - Les avis sont validés uniquement sur une approbation explicite ou un lien d'avis publié, sans signal contradictoire. La liste « avis à rédiger » n'est envoyée qu'une fois toutes ses pages lues : un scan interrompu ne modifie aucun article.
 - Une date non reconnue, une ligne perdue ou une pagination incertaine interrompt le scan. Une page visitée manuellement peut être synchronisée sans preuve de dernière page, puisque sa pagination n'est pas parcourue.

@@ -12,8 +12,9 @@ const amazon = page => ({ id: extensionId, frameId: 0, tab: { id: 10 }, url: `ht
 function worker(respond, initial = {}, granted = true) {
   const data = { configuration: { serverUrl: 'https://vinenote.example.invalid', token, minDelay: 2, maxDelay: 3 }, ...initial };
   const sync = {};
-  const calls = [], restrictions = [], permissionChecks = [];
-  let onMessage;
+  const calls = [], restrictions = [], permissionChecks = [], badges = [], removedTabs = [], removedWindows = [];
+  const alarms = new Map();
+  let onMessage, onAlarm, onTabUpdated;
   const area = (values, name) => ({
     async get(keys) { return structuredClone(Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]]))); },
     async set(valuesToSet) { Object.assign(values, structuredClone(valuesToSet)); },
@@ -23,13 +24,37 @@ function worker(respond, initial = {}, granted = true) {
   const context = vm.createContext({ URL, AbortSignal, console, crypto, setTimeout: callback => { callback(); return 1; },
     chrome: { storage: { local: area(data, 'local'), sync: area(sync, 'sync') },
       permissions: { contains: async request => { permissionChecks.push(structuredClone(request)); return granted; } },
-      runtime: { id: extensionId, getURL: p => `chrome-extension://${extensionId}/${p}`, onMessage: { addListener(fn) { onMessage = fn; } } },
-      tabs: { query: async () => [{ id: 9, url: 'https://www.amazon.fr/vine/orders' }], create: async () => ({ id: 10 }), update: async () => ({}) } },
+      runtime: { id: extensionId, getURL: p => `chrome-extension://${extensionId}/${p}`, onMessage: { addListener(fn) { onMessage = fn; } }, onStartup: { addListener() {} } },
+      alarms: {
+        create: async (name, info) => { alarms.set(name, structuredClone(info)); },
+        clear: async name => { alarms.delete(name); return true; },
+        onAlarm: { addListener(fn) { onAlarm = fn; } },
+      },
+      action: {
+        setBadgeText: async ({ text }) => { badges.push(text); },
+        setBadgeBackgroundColor: async () => {},
+      },
+      windows: {
+        create: async info => ({ id: 77, tabs: [{ id: 10, url: info.url }] }),
+        remove: async id => { removedWindows.push(id); },
+      },
+      tabs: {
+        query: async () => [{ id: 9, url: 'https://www.amazon.fr/vine/vine-items?queue=potluck' }],
+        create: async () => ({ id: 10 }),
+        update: async () => ({}),
+        remove: async id => { removedTabs.push(id); },
+        onUpdated: { addListener(fn) { onTabUpdated = fn; } },
+      } },
     fetch: async (url, options) => { calls.push({ url, options }); const result = await respond(url, options, calls.length); return { ok: result.status < 300, status: result.status, json: async () => result.body }; }
   });
   context.importScripts = (...names) => { for (const name of names) vm.runInContext(fs.readFileSync(path.join(__dirname, '../scripts', name), 'utf8'), context); };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../scripts/background.js'), 'utf8'), context);
-  return { data, calls, sync, restrictions, permissionChecks, send: (request, sender = popup) => new Promise(resolve => onMessage(request, sender, resolve)) };
+  return {
+    data, calls, sync, restrictions, permissionChecks, alarms, badges, removedTabs, removedWindows,
+    send: (request, sender = popup) => new Promise(resolve => onMessage(request, sender, resolve)),
+    fireAlarm: async name => { onAlarm({ name }); await new Promise(resolve => setImmediate(resolve)); },
+    updateTab: async (tabId, changeInfo, tab) => { onTabUpdated(tabId, changeInfo, tab); await new Promise(resolve => setImmediate(resolve)); },
+  };
 }
 const unchanged = count => ({ status: 200, body: { acceptedCount: count, insertedCount: 0, updatedCount: 0, unchangedCount: count } });
 const item = asin => ({ asin, title: 'Test', orderDate: '2026-09-24T12:00:00.000Z' });
@@ -241,4 +266,122 @@ test('saving comes before any check, and only a successful check is remembered',
   assert.deepEqual(w.permissionChecks.at(-1), { origins: ['http://192.168.1.20:8012/*'] });
   assert.equal((await w.send({ action: 'save_configuration', configuration: { ...cfg, token: 'mauvais' } })).success, false);
   assert.deepEqual(w.data.configuration, cfg);
+});
+
+test('account_stats scan reads /vine/account and sends stats once', async () => {
+  const w = worker(() => ({ status: 200, body: { updated: true } }));
+  assert.equal((await w.send({ action: 'start_scan', scanType: 'account_stats' })).success, true);
+  assert.equal(w.data.scanState.currentUrl, 'https://www.amazon.fr/vine/account');
+  const accountSender = { id: extensionId, frameId: 0, tab: { id: 10 }, url: 'https://www.amazon.fr/vine/account' };
+  const result = await w.send({ action: 'process_scan_page', scanId: w.data.scanState.id, complete: true, stats: { tier: 'Or', totalReviews: 110 } }, accountSender);
+  assert.equal(result.continue, false);
+  assert.match(result.summary, /Statistiques du compte mises à jour \(Or\)/);
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].url, 'https://vinenote.example.invalid/v1/import/stats');
+});
+
+test('completed_reviews_quick continues past awaiting moderation and stops on an unchanged settled page', async () => {
+  const w = worker((url, options, call) => call === 1 ? counts(0, 1) : counts(0, 1));
+  const completedSender = page => ({ id: extensionId, frameId: 0, tab: { id: 10 }, url: `https://www.amazon.fr/vine/vine-reviews?page=${page}&review-type=completed` });
+  await w.send({ action: 'start_scan', scanType: 'completed_reviews_quick' });
+  const scanId = w.data.scanState.id;
+  // Page 1 : un avis est encore « En attente d'approbation », on continue sur la page 2.
+  let res = await w.send({
+    action: 'process_scan_page', scanId, complete: true, nextUrl: '?page=2&review-type=completed',
+    items: [{ asin: 'B000000001', isApproved: false, reviewStatusText: "En attente d'approbation" }],
+  }, completedSender(1));
+  assert.equal(res.continue, true);
+  // Page 2 : uniquement des avis déjà approuvés et inchangés côté serveur → arrêt immédiat.
+  res = await w.send({
+    action: 'process_scan_page', scanId, complete: true, nextUrl: '?page=3&review-type=completed',
+    items: [{ asin: 'B000000002', isApproved: true, reviewStatusText: 'Approuvé' }],
+  }, completedSender(2));
+  assert.equal(res.continue, false);
+});
+
+test('multi-step automatic routine chains steps in one dedicated window/tab and closes it on finish', async () => {
+  const w = worker(url => {
+    if (url.endsWith('/stats')) return { status: 200, body: { updated: true } };
+    if (url.endsWith('/orders')) return counts(1, 1);
+    if (url.endsWith('/pending')) return { status: 200, body: { pendingCount: 1, receivedCount: 1, reviewedCount: 0 } };
+    return unchanged(1);
+  });
+  const saveRes = await w.send({
+    action: 'save_schedule',
+    schedule: {
+      quickEnabled: true, quickHours: 4, quickSteps: ['account_stats', 'orders_quick', 'pending_reviews'],
+      fullEnabled: false, fullHours: 24, fullSteps: ['account_stats', 'completed_reviews'],
+      openMode: 'window', closeOnFinish: true, nightPause: false,
+    },
+  });
+  assert.equal(saveRes.success, true);
+  assert.ok(w.alarms.has('vinenote_auto_quick'));
+
+  await w.fireAlarm('vinenote_auto_quick');
+  assert.equal(w.data.scanState.status, 'running');
+  assert.equal(w.data.scanState.createdWindowId, 77);
+  assert.deepEqual(w.data.scanState.steps, ['account_stats', 'orders_quick', 'pending_reviews']);
+  const scanId = w.data.scanState.id;
+
+  // Étape 1/3 : statistiques du compte
+  let stepRes = await w.send({ action: 'process_scan_page', scanId, complete: true, stats: { tier: 'Or' } },
+    { id: extensionId, frameId: 0, tab: { id: 10 }, url: 'https://www.amazon.fr/vine/account' });
+  assert.equal(stepRes.continue, true);
+  assert.equal(stepRes.nextStep, true);
+  assert.equal(stepRes.nextUrl, 'https://www.amazon.fr/vine/orders?page=1');
+
+  // Étape 2/3 : nouvelles commandes (page 1 contient 1 connu → fin de l'étape, passage à l'étape 3/3)
+  stepRes = await w.send({ action: 'process_scan_page', scanId, complete: true, items: [item('B000000001'), item('B000000002')], nextUrl: '?page=2' }, amazon(1));
+  assert.equal(stepRes.continue, true);
+  assert.equal(stepRes.nextStep, true);
+  assert.equal(stepRes.nextUrl, 'https://www.amazon.fr/vine/vine-reviews?page=1&review-type=pending_review');
+
+  // Étape 3/3 : avis à rédiger
+  stepRes = await w.send({ action: 'process_scan_page', scanId, complete: true, items: [{ asin: 'B000000001' }], nextUrl: null },
+    { id: extensionId, frameId: 0, tab: { id: 10 }, url: 'https://www.amazon.fr/vine/vine-reviews?page=1&review-type=pending_review' });
+  assert.equal(stepRes.continue, false);
+  assert.equal(stepRes.closeTab, true);
+  assert.match(stepRes.summary, /Tournée terminée \(3\/3\)/);
+  assert.equal(w.data.scheduleState.lastRun.ok, true);
+
+  await w.send({ action: 'close_scan_tab', scanId }, { id: extensionId, frameId: 0, tab: { id: 10 }, url: 'https://www.amazon.fr/vine/vine-reviews?page=1&review-type=pending_review' });
+  assert.deepEqual(w.removedWindows, [77]);
+});
+
+test('quick alarm yields when full scan is imminent, and Amazon password redirect trips the circuit breaker', async () => {
+  const w = worker(() => ({ status: 200, body: { updated: false } }));
+  await w.send({
+    action: 'save_schedule',
+    schedule: {
+      quickEnabled: true, quickHours: 4, quickSteps: ['account_stats'],
+      fullEnabled: true, fullHours: 24, fullSteps: ['account_stats', 'orders_quick'],
+      openMode: 'tab', closeOnFinish: true, nightPause: false,
+    },
+  });
+  // Place l'échéance du scan complet dans 10 minutes : le scan rapide s'efface sans lancer de doublon.
+  w.data.scheduleState.fullNextAt = Date.now() + 10 * 60 * 1000;
+  await w.fireAlarm('vinenote_auto_quick');
+  assert.equal(w.data.scanState, undefined);
+
+  // Déclenche le scan complet, puis simule une redirection Amazon vers `/ap/signin`.
+  await w.fireAlarm('vinenote_auto_full');
+  assert.equal(w.data.scanState.status, 'running');
+  await w.updateTab(10, { status: 'complete' }, { id: 10, url: 'https://www.amazon.fr/ap/signin' });
+
+  assert.equal(w.data.scheduleState.suspendedForAuth, true);
+  assert.equal(w.data.scanState.status, 'paused');
+  assert.equal(w.data.scanState.authRequired, true);
+  assert.equal(w.alarms.size, 0);
+  assert.equal(w.badges.at(-1), '!');
+
+  // Tant que suspendu, aucune alarme ne relance de navigation.
+  await w.fireAlarm('vinenote_auto_quick');
+  assert.equal(w.data.scanState.status, 'paused');
+
+  // Après reconnexion de l'utilisateur, la réactivation rétablit les deux alarmes et efface le badge.
+  const resumed = await w.send({ action: 'resume_auto_after_auth' });
+  assert.equal(resumed.success, true);
+  assert.equal(w.data.scheduleState.suspendedForAuth, false);
+  assert.ok(w.alarms.has('vinenote_auto_quick') && w.alarms.has('vinenote_auto_full'));
+  assert.equal(w.badges.at(-1), '');
 });
