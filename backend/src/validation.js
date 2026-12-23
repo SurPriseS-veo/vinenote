@@ -248,6 +248,28 @@ export function validateHousehold(body) {
   if (!Object.keys(update).length) fail('Aucun champ à modifier.');
   return update;
 }
+export function validateGeminiConfig(body, { allowEmpty = false } = {}) {
+  object(body, ['apiKey','model'], 'Configuration Gemini');
+  const config = {};
+  if ('apiKey' in body) {
+    if (typeof body.apiKey !== 'string' || body.apiKey.length > 200 || /[\s\u0000]/.test(body.apiKey)) {
+      fail('Clé API Gemini invalide.');
+    }
+    config.apiKey = body.apiKey;
+  }
+  if ('model' in body) {
+    const model = string(body.model, 64, 'model', false);
+    if (!/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(model)) fail('Nom de modèle Gemini invalide.');
+    config.model = model;
+  }
+  if (!allowEmpty && !Object.keys(config).length) fail('Aucun champ à modifier.');
+  return config;
+}
+export function validateGenerateAiReview(body) {
+  if (body == null) return {};
+  object(body, ['prompt'], 'Corps');
+  return 'prompt' in body ? { prompt: freeText(body.prompt, 2000, 'prompt') } : {};
+}
 export function validateTokenRequest(body) {
   object(body, ['name','scope'], 'Corps');
   return { name: body.name, scope: body.scope }; // bornes vérifiées à la création du jeton

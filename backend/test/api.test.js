@@ -73,7 +73,17 @@ test('first launch: anyone can create the administrator, once', async t => {
   // Navigateur : le jeton de session voyage dans un cookie illisible par la page, jamais dans la réponse.
   assert.match(setup.setCookie, /^vinenote_session=vns_[a-f0-9]{64}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000$/);
   assert.deepEqual((await call('GET', '/v1/status')).body, { setupRequired: false });
-  assert.deepEqual((await call('GET', '/v1/me')).body, { user: setup.body.user, household: { name: 'Famille Martin', aiReviewPrompt: '', accountStats: null } });
+  assert.deepEqual((await call('GET', '/v1/me')).body, {
+    user: setup.body.user,
+    household: {
+      name: 'Famille Martin',
+      aiReviewPrompt: '',
+      geminiConfigured: false,
+      geminiModel: 'gemini-2.5-flash',
+      geminiKeyHint: '',
+      accountStats: null,
+    },
+  });
   assert.deepEqual(await browser()('POST', '/v1/setup', { username: 'mallory', password: 'mot de passe long' }),
     { status: 409, body: { error: 'Cette instance a déjà un compte administrateur.' }, setCookie: null });
 });
@@ -147,7 +157,14 @@ test('members: the administrator manages accounts, a member cannot', async t => 
   for (const [method, path, body] of [['GET', '/v1/users'], ['POST', '/v1/users', { ...bob, username: 'carol' }], ['PATCH', '/v1/users/1', { role: 'member' }], ['DELETE', '/v1/users/1'], ['PATCH', '/v1/household', { name: 'À Bob' }]]) {
     assert.deepEqual(await member(method, path, body), { status: 403, body: { error: 'Réservé à l’administrateur.' }, setCookie: null }, path);
   }
-  assert.deepEqual((await member('GET', '/v1/household')).body, { name: 'Mon foyer', aiReviewPrompt: '', accountStats: null });
+  assert.deepEqual((await member('GET', '/v1/household')).body, {
+    name: 'Mon foyer',
+    aiReviewPrompt: '',
+    geminiConfigured: false,
+    geminiModel: 'gemini-2.5-flash',
+    geminiKeyHint: '',
+    accountStats: null,
+  });
   assert.equal((await admin('PATCH', '/v1/household', { name: 'Famille Martin' })).body.name, 'Famille Martin');
   assert.equal((await member('PATCH', '/v1/household', { aiReviewPrompt: 'Court.' })).status, 403);
   assert.equal((await admin('PATCH', '/v1/household', { aiReviewPrompt: 'Ton naturel, 3 paragraphes.' })).body.aiReviewPrompt, 'Ton naturel, 3 paragraphes.');

@@ -1,5 +1,10 @@
 # Journal des changements
 
+## 2.7.0
+
+- **Génération d'avis IA directe via l'API Gemini (facultative, en complément de MCP)** : l'administrateur peut saisir une clé API Google AI Studio et choisir le modèle (`gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-2.5-flash-lite` ou personnalisé) dans *Paramètres → Extension et agents IA → API Gemini*, avec bouton *Tester la connexion*. La clé reste uniquement sur le serveur (jamais renvoyée aux clients, jamais journalisée, exclue de l'export ZIP). Une fois activée, le bloc *Avis rédigé par l'IA* propose la génération directe en un clic (avec notes, note `/5`, points forts/faibles, photos JPEG et consignes globales/ponctuelles) tout en gardant le serveur MCP disponible en parallèle.
+- **Confidentialité des liens externes (`Fiche Amazon`)** : passage de l'en-tête HTTP à `Referrer-Policy: no-referrer` et ajout de `<meta name="referrer" content="no-referrer">` dans l'application web afin qu'Amazon ne reçoive jamais l'adresse de votre instance VineNote lorsque vous ouvrez une fiche produit.
+
 ## 2.6.0
 
 - **Extension — Mode automatique à double cadence** : programmation indépendante d'un *Scan rapide* (toutes les 2 à 12 h) et d'un *Scan complet* (toutes les 24 h à 1 semaine) via `chrome.alarms`, avec aléa de ±20 % sur l'intervalle, étapes cochables à la carte, priorité automatique au scan complet et option de pause nocturne (23h–08h).

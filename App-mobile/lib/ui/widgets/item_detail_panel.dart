@@ -22,7 +22,13 @@ import 'review_editor.dart';
 class LiveItemDetailPanel extends StatefulWidget {
   final VineItem item;
   final VoidCallback? onBackMobile;
-  const LiveItemDetailPanel({super.key, required this.item, this.onBackMobile});
+  final bool directAiEnabled;
+  const LiveItemDetailPanel({
+    super.key,
+    required this.item,
+    this.onBackMobile,
+    this.directAiEnabled = false,
+  });
   @override
   State<LiveItemDetailPanel> createState() => _LiveItemDetailPanelState();
 }
@@ -88,7 +94,11 @@ class _LiveItemDetailPanelState extends State<LiveItemDetailPanel> {
     if (_unavailable) return const Center(child: Text('Article inaccessible. Revenez à la liste.'));
     final item = _item;
     if (item == null) return const Center(child: Text('Cet article a été supprimé.'));
-    return ItemDetailPanel(item: item, onBackMobile: widget.onBackMobile);
+    return ItemDetailPanel(
+      item: item,
+      onBackMobile: widget.onBackMobile,
+      directAiEnabled: widget.directAiEnabled,
+    );
   }
 }
 
@@ -105,12 +115,14 @@ class ItemDetailPanel extends StatefulWidget {
   final VineItem item;
   final VoidCallback? onBackMobile;
   final Future<bool> Function(Uri uri)? onOpenProductUrl;
+  final bool directAiEnabled;
 
   const ItemDetailPanel({
     super.key,
     required this.item,
     this.onBackMobile,
     this.onOpenProductUrl,
+    this.directAiEnabled = false,
   });
 
   @override
@@ -610,7 +622,11 @@ class _ItemDetailPanelState extends State<ItemDetailPanel> {
         );
       },
     );
-    final aiSection = AiReviewSection(item: item, collapsiblePrompt: true);
+    final aiSection = AiReviewSection(
+      item: item,
+      collapsiblePrompt: true,
+      directAiEnabled: widget.directAiEnabled,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

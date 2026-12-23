@@ -83,6 +83,25 @@ class AccountService {
   static Future<Household> updateAiReviewPrompt(String prompt) async =>
       Household.fromJson(await _api.patch('/v1/household', {'aiReviewPrompt': prompt}) as Map<String, dynamic>);
 
+  /// Configure la clé API Gemini et le modèle (administrateur).
+  /// Passer `apiKey: ''` supprime la clé enregistrée.
+  static Future<Household> updateGeminiConfig({String? apiKey, String? model}) async =>
+      Household.fromJson(
+        await _api.patch('/v1/ai-config', {
+          'apiKey': ?apiKey,
+          'model': ?model,
+        }) as Map<String, dynamic>,
+      );
+
+  /// Vérifie la connexion à l'API Gemini (clé saisie ou clé enregistrée côté serveur).
+  static Future<String> testGeminiConfig({String? apiKey, String? model}) async {
+    final data = await _api.post('/v1/ai-config/test', body: {
+      'apiKey': ?apiKey,
+      'model': ?model,
+    }) as Map<String, dynamic>;
+    return data['model'] as String? ?? model ?? 'gemini-2.5-flash';
+  }
+
   // --- Jetons d'accès (extension, agents IA) ---
 
   static Future<List<AccessToken>> tokens() async {

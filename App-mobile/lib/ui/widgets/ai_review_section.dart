@@ -11,17 +11,23 @@ import 'app_forms.dart';
 class AiReviewSection extends StatefulWidget {
   final VineItem item;
   final Future<VineItem> Function({bool? requested, String? prompt, String? aiReview})? onUpdate;
+  final Future<VineItem> Function({String? prompt})? onGenerate;
   final Future<VineItem> Function()? onMarkPosted;
 
   /// Si vrai, la zone de consigne ponctuelle reste repliée tant qu'elle est vide.
   final bool collapsiblePrompt;
 
+  /// Si vrai, une clé API Gemini est configurée côté serveur : génération directe en 1 clic.
+  final bool directAiEnabled;
+
   const AiReviewSection({
     super.key,
     required this.item,
     this.onUpdate,
+    this.onGenerate,
     this.onMarkPosted,
     this.collapsiblePrompt = false,
+    this.directAiEnabled = false,
   });
 
   @override
@@ -37,6 +43,7 @@ class _AiReviewSectionState extends State<AiReviewSection> {
   late final TextEditingController _promptController = TextEditingController(text: widget.item.aiReviewPrompt);
   late bool _promptExpanded = !widget.collapsiblePrompt || widget.item.aiReviewPrompt.trim().isNotEmpty;
   bool _busy = false;
+  bool _generating = false;
   bool _copied = false;
 
   @override
@@ -88,6 +95,46 @@ class _AiReviewSectionState extends State<AiReviewSection> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _generateDirect() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _generating = true;
+    });
+    try {
+      final generate = widget.onGenerate;
+      if (generate != null) {
+        await generate(prompt: _promptController.text);
+      } else {
+        await ItemsService().generateAiReview(
+          asin: widget.item.asin,
+          prompt: _promptController.text,
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Avis généré par Gemini !'),
+          backgroundColor: _emerald,
+          duration: Duration(seconds: 2),
+        ));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(describeError(error)),
+          backgroundColor: Colors.redAccent,
+        ));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _generating = false;
+        });
+      }
     }
   }
 
@@ -338,7 +385,20 @@ class _AiReviewSectionState extends State<AiReviewSection> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
-                if (!pending)
+                if (widget.directAiEnabled)
+                  TextButton.icon(
+                    onPressed: _busy ? null : _generateDirect,
+                    icon: _generating
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: _violet),
+                          )
+                        : const Icon(Icons.bolt_rounded, size: 16),
+                    label: Text(_generating ? 'Génération…' : 'Régénérer (Gemini)'),
+                    style: TextButton.styleFrom(foregroundColor: const Color(0xFFA78BFA)),
+                  )
+                else if (!pending)
                   TextButton.icon(
                     onPressed: _busy
                         ? null
@@ -387,7 +447,39 @@ class _AiReviewSectionState extends State<AiReviewSection> {
             const SizedBox(height: 10),
             _buildPromptArea(),
             const SizedBox(height: 10),
-            if (!pending)
+            if (widget.directAiEnabled)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _generateDirect,
+                    icon: _generating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.bolt_rounded, size: 17),
+                    label: Text(
+                      _generating
+                          ? 'Génération…'
+                          : pending
+                          ? 'Générer maintenant (Gemini)'
+                          : 'Générer l’avis (Gemini)',
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _violet,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                  if (pending) _buildPendingActions(promptChanged),
+                ],
+              )
+            else if (!pending)
               FilledButton.icon(
                 onPressed: _busy
                     ? null

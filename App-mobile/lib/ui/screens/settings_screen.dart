@@ -311,6 +311,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _message('Consignes de rédaction IA enregistrées.');
   }
 
+  Future<void> _editGeminiConfig() async {
+    final updated = await showDialog<Household>(
+      context: context,
+      builder: (_) => GeminiConfigDialog(household: _household ?? const Household(name: 'Mon foyer')),
+    );
+    if (updated == null || !mounted) return;
+    setState(() => _household = updated);
+    widget.onHouseholdUpdated(updated);
+    _message(
+      updated.geminiConfigured
+          ? 'API Gemini activée (${updated.geminiModel}).'
+          : 'Clé API Gemini supprimée (mode file d’attente MCP).',
+    );
+  }
+
   // --- Photos et données ---
 
   Future<void> _cleanPhotos() async {
@@ -496,6 +511,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     trailing: Icon(user.isAdmin ? Icons.edit_outlined : Icons.visibility_outlined, size: 20),
                     onTap: _editAiReviewPrompt,
                   ),
+                  if (user.isAdmin)
+                    ListTile(
+                      leading: Icon(
+                        Icons.bolt_rounded,
+                        color: (_household?.geminiConfigured ?? false) ? _emerald : null,
+                      ),
+                      title: const Text('API Gemini (génération directe)'),
+                      subtitle: Text(
+                        (_household?.geminiConfigured ?? false)
+                            ? 'Activée · ${_household!.geminiModel}'
+                                  '${_household!.geminiKeyHint.isNotEmpty ? ' (clé ${_household!.geminiKeyHint})' : ''}'
+                            : 'Désactivée (mode file d’attente MCP)',
+                      ),
+                      trailing: const Icon(Icons.edit_outlined, size: 20),
+                      onTap: _editGeminiConfig,
+                    ),
                 ]),
 
                 _title('Photos'),

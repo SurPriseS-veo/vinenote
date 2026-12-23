@@ -1173,6 +1173,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen>
                     ? LiveItemDetailPanel(
                         key: ValueKey(selectedItem.id),
                         item: selectedItem,
+                        directAiEnabled: _household?.geminiConfigured ?? false,
                       )
                     : const Center(
                         child: Text(
@@ -1739,6 +1740,7 @@ class _ResponsiveMainScreenState extends State<ResponsiveMainScreen>
                       child: LiveItemDetailPanel(
                         item: item,
                         onBackMobile: () => Navigator.of(context).pop(),
+                        directAiEnabled: _household?.geminiConfigured ?? false,
                       ),
                     ),
                   ),

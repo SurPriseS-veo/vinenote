@@ -23,7 +23,7 @@ Node 24 est requis. `npm ci --omit=dev` installe le SDK MCP, puis `node src/serv
 
 ## Application web
 
-Avec `WEB_DIR`, le serveur sert l'application à la même adresse que l'API : c'est ce qui permet la session par cookie, sans jeton lisible par la page. Une adresse sans extension qui n'est ni une route ni un fichier rend `index.html`. Les points d'entrée à nom fixe (`index.html`, `flutter_bootstrap.js`, `manifest.json`…) sont toujours redemandés, les autres fichiers revalidés par `ETag`. La page est servie avec une politique de sécurité stricte (`Content-Security-Policy`) : seuls les scripts de l'instance s'exécutent, sans script dans la page, et les seules images tierces admises sont les vignettes des serveurs d'images d'Amazon. Compiler l'application avec `flutter build web --release --no-web-resources-cdn` pour qu'elle ne télécharge rien d'un serveur tiers au démarrage. Les fichiers statiques ne comptent pas dans la limite de débit de l'API.
+Avec `WEB_DIR`, le serveur sert l'application à la même adresse que l'API : c'est ce qui permet la session par cookie, sans jeton lisible par la page. Une adresse sans extension qui n'est ni une route ni un fichier rend `index.html`. Les points d'entrée à nom fixe (`index.html`, `flutter_bootstrap.js`, `manifest.json`…) sont toujours redemandés, les autres fichiers revalidés par `ETag`. La page est servie avec une politique de sécurité stricte (`Content-Security-Policy`) et `Referrer-Policy: no-referrer` (afin qu'aucun lien externe, comme la fiche produit Amazon, ne reçoive l'adresse de votre instance) : seuls les scripts de l'instance s'exécutent, sans script dans la page, et les seules images tierces admises sont les vignettes des serveurs d'images d'Amazon. Compiler l'application avec `flutter build web --release --no-web-resources-cdn` pour qu'elle ne télécharge rien d'un serveur tiers au démarrage. Les fichiers statiques ne comptent pas dans la limite de débit de l'API.
 
 ## Premier lancement
 
@@ -41,7 +41,7 @@ Le schéma est versionné dans `src/db.js` (`PRAGMA user_version`) : chaque migr
 | `sessions` | Sessions de l'application : empreinte du jeton, membre, échéance |
 | `api_tokens` | Jetons d'accès : nom, portée, empreinte SHA-256, propriétaire, dernière utilisation |
 | `import_usage` | Nombre d'articles importés par jour |
-| `settings` | Données uniques de l'instance en JSON (`householdName`, `accountStats`) |
+| `settings` | Données uniques de l'instance en JSON (`householdName`, `aiReviewPrompt`, `accountStats`, configuration facultative `geminiApiKey` / `geminiModel`) |
 
 Les dates sont des chaînes ISO 8601 UTC (`2026-11-30T14:05:09.123Z`), lisibles dans n'importe quel outil SQLite. Les contraintes des tables refusent un ASIN, une date, un statut ou une note mal formés, y compris écrits par un autre outil. Aucun mot de passe ni jeton n'est stocké en clair. Sauvegarde : arrêter le conteneur puis copier tout `DATA_DIR` (base et dossier `photos/`). À chaud : `sqlite3 vinenote.db ".backup copie.db"` pour la base, puis copier `photos/`.
 
@@ -108,13 +108,16 @@ Corps et réponses en JSON. Session requise sauf mention contraire ; « admin »
 | PATCH, DELETE `/v1/users/{id}` | Admin. `{displayName?, role?, password?}` ; suppression (pas de soi-même) |
 | GET, POST `/v1/tokens` | Ses jetons (tous pour l'administrateur) ; création `{name, scope}` → jeton affiché une fois |
 | DELETE `/v1/tokens/{id}` | Révocation |
-| GET `/v1/household` | `{name, aiReviewPrompt, accountStats}` |
+| GET `/v1/household` | `{name, aiReviewPrompt, geminiConfigured, geminiModel, geminiKeyHint, accountStats}` (la clé API Gemini n'est jamais renvoyée) |
 | PATCH `/v1/household` | Admin. `{name?, aiReviewPrompt?}` |
+| PATCH `/v1/ai-config` | Admin. `{apiKey?, model?}` : enregistre, met à jour ou efface (`apiKey:""`) la clé API Gemini et le modèle utilisé pour la génération directe |
+| POST `/v1/ai-config/test` | Admin. `{apiKey?, model?}` : vérifie la connexion à l'API Gemini (avec la clé saisie ou celle enregistrée) |
 | GET `/v1/items` | `?status=&pendingOnly=true&aiReviewRequestedOnly=true&aiReviewReadyOnly=true&disposition=&search=&limit=&cursor=&updatedSince=` → `{items, nextCursor}`, du plus récent au plus ancien ; 50 par page, 200 au plus |
 | GET `/v1/items/counts` | `{total, ordered, received, testing, reviewed, validated, aiReviewRequested, aiReviewReady, updatedAt}` ; `updatedAt` est la date de la dernière écriture d'un article |
 | GET `/v1/items/{asin}` | Un article |
 | PATCH `/v1/items/{asin}/review` | `{reviewDraft?, aiReview?, rating?, pros?, cons?}` : seuls les champs fournis changent |
 | PATCH `/v1/items/{asin}/ai-review` | `{requested?, prompt?, aiReview?}` : demande d'avis IA (file d'attente), consigne ponctuelle ou retouche du texte généré |
+| POST `/v1/items/{asin}/ai-review/generate` | `{prompt?}` : génère directement l'avis via l'API Gemini configurée (notes, note `/5`, points forts/faibles, photos JPEG et consignes), enregistre le texte dans `aiReview` sans toucher à `reviewDraft` et clôt une éventuelle demande en file |
 | PATCH `/v1/items/{asin}/status` | `{status}` ; la première validation fixe `validatedAt` |
 | PATCH `/v1/items/{asin}/disposition` | `{disposition, resalePrice?, resalePlatform?, dispositionDate?, dispositionRecipient?}` : remplace l'ensemble |
 | POST `/v1/items/{asin}/photos` | Corps : le fichier, avec `Content-Type: image/jpeg` → l'article et ses photos |

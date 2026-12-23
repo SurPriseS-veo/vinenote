@@ -133,4 +133,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
   });
+
+  testWidgets('AiReviewSection offers direct Gemini generation when directAiEnabled is true', (tester) async {
+    String? generatedPrompt;
+    var item = _item();
+
+    Future<void> pump(VineItem current) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AiReviewSection(
+              item: current,
+              directAiEnabled: true,
+              onGenerate: ({prompt}) async {
+                generatedPrompt = prompt;
+                return current.copyWith(aiReview: 'Avis généré directement par Gemini.');
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await pump(item);
+    expect(find.text('Générer l’avis (Gemini)'), findsOneWidget);
+    expect(find.text('Demander l’avis à l’IA'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Reste concis.');
+    await tester.tap(find.text('Générer l’avis (Gemini)'));
+    await tester.pumpAndSettle();
+    expect(generatedPrompt, 'Reste concis.');
+
+    item = _item(aiReview: 'Avis généré directement par Gemini.', aiReviewUpdatedAt: DateTime(2026, 12, 2, 16, 10));
+    await pump(item);
+    expect(find.text('Régénérer (Gemini)'), findsOneWidget);
+    expect(find.text('Redemander à l’IA'), findsNothing);
+  });
 }

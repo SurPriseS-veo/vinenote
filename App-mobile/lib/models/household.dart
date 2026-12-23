@@ -61,15 +61,29 @@ class VineAccountStats {
 class Household {
   final String name;
   final String aiReviewPrompt;
+  final bool geminiConfigured;
+  final String geminiModel;
+  final String geminiKeyHint;
   final VineAccountStats? accountStats;
 
-  const Household({required this.name, this.aiReviewPrompt = '', this.accountStats});
+  const Household({
+    required this.name,
+    this.aiReviewPrompt = '',
+    this.geminiConfigured = false,
+    this.geminiModel = 'gemini-2.5-flash',
+    this.geminiKeyHint = '',
+    this.accountStats,
+  });
 
   factory Household.fromJson(Map<String, dynamic> json) {
     final stats = json['accountStats'];
+    final model = (json['geminiModel'] as String? ?? '').trim();
     return Household(
       name: json['name'] as String? ?? 'Mon foyer',
       aiReviewPrompt: json['aiReviewPrompt'] as String? ?? '',
+      geminiConfigured: json['geminiConfigured'] as bool? ?? false,
+      geminiModel: model.isNotEmpty ? model : 'gemini-2.5-flash',
+      geminiKeyHint: json['geminiKeyHint'] as String? ?? '',
       accountStats: stats is Map<String, dynamic> ? VineAccountStats.fromMap(stats) : null,
     );
   }

@@ -59,7 +59,8 @@ export function createStaticHandler(directory) {
     const etag = `"${info.size.toString(16)}-${Math.round(info.mtimeMs).toString(16)}"`;
     response.setHeader('ETag', etag);
     response.setHeader('Cache-Control', ENTRIES.has(name) ? 'no-cache' : 'public, max-age=0, must-revalidate');
-    response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    // no-referrer : aucun site externe (Amazon) ne reçoit l'adresse de cette instance lors d'un clic ou chargement d'image.
+    response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('X-Frame-Options', 'DENY');
     if (name.endsWith('.html')) response.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
     if (request.headers['if-none-match'] === etag) {

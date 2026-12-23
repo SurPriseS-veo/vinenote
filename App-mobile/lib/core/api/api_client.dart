@@ -73,8 +73,8 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, String>? query, bool session = true}) =>
       _send('GET', uri(path, query), session: session);
 
-  Future<dynamic> post(String path, {Object? body, bool session = true}) =>
-      _send('POST', uri(path), body: body, session: session);
+  Future<dynamic> post(String path, {Object? body, bool session = true, Duration? timeout}) =>
+      _send('POST', uri(path), body: body, session: session, timeout: timeout ?? const Duration(seconds: 30));
 
   Future<dynamic> patch(String path, Object body) => _send('PATCH', uri(path), body: body);
 

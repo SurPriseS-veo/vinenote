@@ -51,6 +51,7 @@ test('the web application is served from the API’s own origin, with revalidati
   assert.equal(home.headers.get('cache-control'), 'no-cache');
   assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(home.headers.get('x-frame-options'), 'DENY');
+  assert.equal(home.headers.get('referrer-policy'), 'no-referrer');
   const policy = home.headers.get('content-security-policy');
   assert.match(policy, /default-src 'self'/);
   assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'(;|$)/); // aucun script en ligne ni d'un autre site

@@ -2,7 +2,9 @@
 
 Chaque instance VineNote expose un serveur [MCP](https://modelcontextprotocol.io) à l'adresse `/mcp`. Un agent comme Claude Code, Codex ou Antigravity peut s'y connecter pour lire les articles du foyer et rédiger des avis.
 
-C'est l'agent qui rédige, avec son propre modèle. Le serveur lui donne les articles et les notes, puis enregistre son texte : il n'appelle aucun modèle d'IA et n'a besoin d'aucune clé d'API d'IA.
+C'est l'agent qui rédige, avec son propre modèle. Le serveur lui donne les articles et les notes, puis enregistre son texte : le mode MCP n'appelle aucun modèle d'IA et n'a besoin d'aucune clé d'API d'IA.
+
+En complément (facultatif), l'administrateur peut aussi saisir une clé API Gemini dans **Paramètres → Extension et agents IA → API Gemini (génération directe)** pour générer un avis en un clic depuis chaque fiche, sans passer par la file MCP. Les deux modes cohabitent : la clé reste stockée uniquement sur le serveur local, n'est jamais renvoyée aux clients ni incluse dans l'export ZIP, et le serveur MCP reste toujours disponible en parallèle.
 
 **État au 2 décembre 2026.** Le serveur est testé avec le client officiel du SDK MCP (dans les deux générations du protocole) et essayé en conditions réelles avec Antigravity et Codex. Il n'a pas encore été essayé avec Claude Code lui-même : la configuration ci-dessous vient de sa documentation officielle.
 

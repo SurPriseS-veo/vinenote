@@ -7,9 +7,10 @@ import { exportEntries } from './export.js';
 import { MAX_PHOTO_BYTES } from './photos.js';
 import { RateLimiter } from './rate-limiter.js';
 import {
-  ApiError, object, validAsin, validateAiReview, validateCleanupDays, validateDisposition, validateHousehold, validateItemQuery, validateItems,
-  validateLogin, validateNewUser, validatePasswordChange, validatePending, validateProfile, validateReview, validateSetup,
-  validateStats, validateStatus, validateTokenRequest, validateUserUpdate,
+  ApiError, object, validAsin, validateAiReview, validateCleanupDays, validateDisposition, validateGeminiConfig,
+  validateGenerateAiReview, validateHousehold, validateItemQuery, validateItems, validateLogin, validateNewUser,
+  validatePasswordChange, validatePending, validateProfile, validateReview, validateSetup, validateStats,
+  validateStatus, validateTokenRequest, validateUserUpdate,
 } from './validation.js';
 import { writeZip } from './zip.js';
 
@@ -28,9 +29,11 @@ const only = (url, name) => {
  * elle-même ses paramètres d'URL. `handle` renvoie l'objet de la réponse, sauf `raw` :
  * elle écrit alors elle-même dans `response`.
  */
-export function buildRoutes({ store, accounts, photos, mcp, extension }) {
+export function buildRoutes({ store, accounts, photos, mcp, extension, gemini }) {
   // Une archive à la fois : l'export lit toutes les photos du disque.
   let exporting = false;
+  // Un appel Gemini à la fois par article (évite les doubles générations sur double-clic).
+  const generating = new Set();
   // Mots de passe : dix essais par quart d'heure, par adresse et par compte visé.
   const attempts = new RateLimiter(10, 15 * 60 * 1000);
   const guarded = async (keys, work) => {
@@ -193,6 +196,41 @@ export function buildRoutes({ store, accounts, photos, mcp, extension }) {
       handle: ({ params: [id], body }) => store.updateReview(id, validateReview(body)) },
     { method: 'PATCH', path: asin('/ai-review'), access: 'member', body: true,
       handle: ({ params: [id], body }) => store.updateAiReview(id, validateAiReview(body)) },
+    { method: 'POST', path: asin('/ai-review/generate'), access: 'member', body: true,
+      handle: async ({ params: [id], body }) => {
+        if (!gemini) throw new ApiError(503, 'Génération Gemini indisponible sur ce serveur.');
+        const { prompt } = validateGenerateAiReview(body);
+        const { apiKey, model } = store.geminiSecretConfig();
+        if (!apiKey) throw new ApiError(409, 'Aucune clé API Gemini configurée dans les paramètres.');
+        if (generating.has(id)) throw new ApiError(429, 'Une génération est déjà en cours pour cet article.');
+        if (prompt !== undefined) store.updateAiReview(id, { prompt });
+        const item = store.getItem(id);
+        if (!item) throw new ApiError(404, 'Article introuvable.');
+        generating.add(id);
+        try {
+          const text = await gemini.generateReview({
+            item, photos, householdPrompt: store.household().aiReviewPrompt, apiKey, model,
+          });
+          return store.updateReview(id, { aiReview: text });
+        } finally {
+          generating.delete(id);
+        }
+      } },
+    // --- Configuration API Gemini (administrateur, facultative) ---
+    { method: 'PATCH', path: /^\/v1\/ai-config$/, access: 'admin', body: true,
+      handle: ({ body }) => {
+        store.updateGeminiConfig(validateGeminiConfig(body));
+        return store.household();
+      } },
+    { method: 'POST', path: /^\/v1\/ai-config\/test$/, access: 'admin', body: true,
+      handle: async ({ body }) => {
+        if (!gemini) throw new ApiError(503, 'Génération Gemini indisponible sur ce serveur.');
+        const overrides = validateGeminiConfig(body, { allowEmpty: true });
+        const saved = store.geminiSecretConfig();
+        const apiKey = overrides.apiKey !== undefined && overrides.apiKey !== '' ? overrides.apiKey : saved.apiKey;
+        const model = overrides.model ?? saved.model;
+        return gemini.testConnection({ apiKey, model });
+      } },
     { method: 'PATCH', path: asin('/status'), access: 'member', body: true, handle: ({ params: [id], body }) => {
       object(body, ['status'], 'Corps');
       return store.updateStatus(id, validateStatus(body.status));

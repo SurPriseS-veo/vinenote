@@ -13,7 +13,8 @@ export async function* exportEntries({ store, photos, exportedBy, now = new Date
     application: 'VineNote', format: 1, exportedAt: now.toISOString(), exportedBy,
     items: items.length, photos: items.reduce((total, item) => total + item.photos.length, 0),
   }) };
-  yield { name: 'foyer.json', body: json(store.household()) };
+  const { name, aiReviewPrompt, accountStats } = store.household();
+  yield { name: 'foyer.json', body: json({ name, aiReviewPrompt, accountStats }) };
   yield { name: 'articles.json', body: json(items) };
   const missing = [];
   for (const item of items) {

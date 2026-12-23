@@ -162,6 +162,22 @@ class ItemsService implements ItemsSource {
     }), affectsCounts: true);
   }
 
+  /// Génère directement un avis IA côté serveur (API Gemini) à partir des notes,
+  /// points forts/faibles, photos et consignes de l'article.
+  Future<VineItem> generateAiReview({
+    required String asin,
+    String? prompt,
+  }) {
+    return _mutate(
+      _api.post(
+        '/v1/items/$asin/ai-review/generate',
+        body: {'prompt': ?prompt},
+        timeout: const Duration(seconds: 75),
+      ),
+      affectsCounts: true,
+    );
+  }
+
   /// Diffuse un article modifié ailleurs que par ce service (envoi ou retrait d'une photo).
   static void notify(VineItem item, {bool affectsCounts = false}) =>
       _changes.add(ItemMutation(item, affectsCounts: affectsCounts));

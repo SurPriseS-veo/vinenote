@@ -444,4 +444,59 @@ void main() {
     await reveal(find.text('Se déconnecter'));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('L’administrateur configure, teste et supprime la clé API Gemini', (tester) async {
+    final instance = _Instance();
+    instance.api.on('POST /v1/ai-config/test', (_) => {'ok': true, 'model': 'gemini-2.5-pro'});
+    instance.api.on('PATCH /v1/ai-config', (_) {
+      final body = instance.api.body('PATCH /v1/ai-config');
+      final apiKey = body['apiKey'] as String?;
+      final configured = apiKey == null || apiKey.isNotEmpty;
+      return {
+        'name': 'Foyer test',
+        'aiReviewPrompt': '',
+        'geminiConfigured': configured,
+        'geminiModel': body['model'] ?? 'gemini-2.5-pro',
+        'geminiKeyHint': configured ? '…9876' : '',
+        'accountStats': null,
+      };
+    });
+    await instance.show(tester, adminJson);
+
+    expect(find.text('API Gemini (génération directe)'), findsOneWidget);
+    expect(find.text('Désactivée (mode file d’attente MCP)'), findsOneWidget);
+
+    await tester.tap(find.text('API Gemini (génération directe)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_field('Clé API Gemini'), 'test-gemini-secret-key-9876');
+    await tester.tap(find.text('gemini-2.5-pro'));
+    await tester.pump();
+
+    await tester.tap(find.text('Tester la connexion'));
+    await tester.pumpAndSettle();
+    expect(instance.api.body('POST /v1/ai-config/test'), {
+      'apiKey': 'test-gemini-secret-key-9876',
+      'model': 'gemini-2.5-pro',
+    });
+    expect(find.text('Connexion réussie (gemini-2.5-pro).'), findsOneWidget);
+
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(instance.api.body('PATCH /v1/ai-config'), {
+      'apiKey': 'test-gemini-secret-key-9876',
+      'model': 'gemini-2.5-pro',
+    });
+    expect(instance.renamed?.geminiConfigured, isTrue);
+    expect(find.text('Activée · gemini-2.5-pro (clé …9876)'), findsOneWidget);
+
+    // Suppression de la clé
+    await tester.tap(find.text('API Gemini (génération directe)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer la clé enregistrée'));
+    await tester.pumpAndSettle();
+    expect(instance.api.body('PATCH /v1/ai-config'), {'apiKey': ''});
+    expect(instance.renamed?.geminiConfigured, isFalse);
+    expect(find.text('Désactivée (mode file d’attente MCP)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

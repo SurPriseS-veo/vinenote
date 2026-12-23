@@ -8,7 +8,7 @@ VineNote est une application à héberger soi-même : un serveur, une base SQLit
 | Comptes | Comptes locaux ; une instance = un foyer, le premier compte est administrateur |
 | Photos | Fichiers sur le volume local, servis par l'API ; nettoyage à la demande |
 | Extension | Adresse du serveur + jeton d'accès `import` |
-| Agents IA | Serveur MCP `/mcp` (Streamable HTTP), jetons `read` ou `write` |
+| Agents IA | Serveur MCP `/mcp` (Streamable HTTP, jetons `read` ou `write`) + génération directe facultative via l'API Gemini |
 | Livraison | Une image Docker publiée pour amd64 et arm64 (l'API sert la PWA), un `docker-compose.yml` |
 | Clients | PWA servie par l'instance ; APK où l'on saisit l'adresse du serveur ; sans publicité |
 
@@ -22,11 +22,11 @@ flowchart LR
     API --> Photos[(Photos, volume local)]
 ```
 
-Serveur MCP : c'est l'agent qui rédige (résumé, brouillon d'avis) avec son propre modèle. Le serveur expose les articles, les notes et les statistiques, puis enregistre le résultat ; il n'appelle aucun modèle et ne détient aucune clé d'API d'IA. Par MCP : lecture, et rédaction du brouillon, des points forts/faibles et de la note. Ni suppression ni gestion des comptes : les titres des articles viennent d'Amazon et pourraient contenir des instructions destinées à l'agent. Outils, jetons et configuration des trois agents : [MCP.md](MCP.md).
+Serveur MCP et génération IA directe : par MCP (`/mcp`), c'est l'agent qui rédige (résumé, avis) avec son propre modèle, sans clé d'API d'IA sur le serveur (lecture et rédaction d'avis uniquement, ni suppression ni gestion des comptes : les titres des articles viennent d'Amazon et pourraient contenir des instructions destinées à l'agent). En complément facultatif, l'administrateur peut configurer une clé API Gemini dans les paramètres (stockée uniquement dans `settings`, jamais renvoyée aux clients ni incluse dans l'export ZIP) pour générer un avis en un clic depuis chaque fiche via `backend/src/gemini.js` (`fetch` natif Node 24, sans dépendance npm ajoutée). Outils, jetons et configuration des trois agents : [MCP.md](MCP.md).
 
 ## Serveur
 
-Le serveur tient en quelques modules de `backend/src/` : `db.js` (schéma et migrations), `accounts.js` (qui appelle : comptes, sessions, jetons d'accès), `store.js` (ce sur quoi on agit : articles, imports, réglages), `photos.js` (fichiers JPEG de `DATA_DIR/photos` et leur nettoyage), `export.js` et `zip.js` (archive du foyer), `mcp.js` (outils offerts aux agents, sur le SDK officiel), `static.js` (application web servie à la même adresse), `routes.js` (table des routes et qui peut les appeler), `http.js` (origines, limites de débit, authentification, erreurs) et `cli.js` (dépannage en ligne de commande). Le contrat, les tables et les règles de session sont décrits dans [backend/README.md](../backend/README.md).
+Le serveur tient en quelques modules de `backend/src/` : `db.js` (schéma et migrations), `accounts.js` (qui appelle : comptes, sessions, jetons d'accès), `store.js` (ce sur quoi on agit : articles, imports, réglages), `photos.js` (fichiers JPEG de `DATA_DIR/photos` et leur nettoyage), `export.js` et `zip.js` (archive du foyer), `mcp.js` (outils offerts aux agents, sur le SDK officiel), `gemini.js` (client facultatif de génération directe via l'API Gemini en `fetch` natif), `static.js` (application web servie à la même adresse avec `Referrer-Policy: no-referrer`), `routes.js` (table des routes et qui peut les appeler), `http.js` (origines, limites de débit, authentification, erreurs) et `cli.js` (dépannage en ligne de commande). Le contrat, les tables et les règles de session sont décrits dans [backend/README.md](../backend/README.md).
 
 Les photos sont des fichiers JPEG dans `DATA_DIR/photos`, une ligne par photo dans la base. Le nettoyage, lancé par l'administrateur après un aperçu, supprime les photos des articles dont l'avis est validé depuis plus de X jours (30 au moins) ; les fiches et leurs textes restent. Il n'y a pas de purge automatique.
 

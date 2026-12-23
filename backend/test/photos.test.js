@@ -153,6 +153,7 @@ test('sweep: files without a row go after an hour; known and recent files stay',
 test('export: the whole household in one archive, readable without VineNote', async t => {
   const { store, photos } = open(t);
   store.renameHousehold('Famille Martin');
+  store.updateGeminiConfig({ apiKey: 'export-should-never-contain-9876', model: 'gemini-2.5-pro' });
   store.importItems([order('B000000001'), order('B000000002')], 'orders', ago(10));
   store.updateReview('B000000001', { reviewDraft: 'Très bien.', rating: 5 }, ago(5));
   const pictures = [jpeg(1000, 1), jpeg(2000, 2), jpeg(3000, 3)];

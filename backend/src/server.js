@@ -2,6 +2,7 @@ import { Accounts } from './accounts.js';
 import { databaseFile, photosDirectory, positiveInteger } from './config.js';
 import { openDatabase } from './db.js';
 import { ExtensionPackage } from './extension.js';
+import { createGemini } from './gemini.js';
 import { createApiServer } from './http.js';
 import { createMcp } from './mcp.js';
 import { Photos } from './photos.js';
@@ -18,6 +19,7 @@ const store = new Store(db, { dailyItemLimit: positiveInteger(env, 'IMPORT_DAILY
 const accounts = new Accounts(db);
 const photos = new Photos(db, photosDirectory(env));
 const mcp = createMcp({ store, photos });
+const gemini = createGemini();
 // À activer uniquement quand l'API n'est joignable que par un proxy qui écrase
 // X-Forwarded-For et X-Forwarded-Proto : adresse réelle du client et cookie Secure en dépendent.
 const trustProxy = env.TRUST_PROXY === 'true';
@@ -26,7 +28,7 @@ const webDir = env.WEB_DIR || null;
 // Dossier de l'extension du navigateur, que les paramètres proposent en téléchargement.
 // L'image Docker le fournit ; vide, l'instance ne propose pas l'extension.
 const extension = new ExtensionPackage(env.EXTENSION_DIR || null);
-const server = createApiServer({ store, accounts, photos, mcp, extension }, {
+const server = createApiServer({ store, accounts, photos, mcp, extension, gemini }, {
   allowedOrigins, trustProxy, webDir, rateLimit: positiveInteger(env, 'RATE_LIMIT_PER_MINUTE', 120, 1000),
 });
 setInterval(() => accounts.purgeExpiredSessions(), 6 * 60 * 60 * 1000).unref();

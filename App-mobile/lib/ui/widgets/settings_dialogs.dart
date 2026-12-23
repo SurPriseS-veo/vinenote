@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/services/account_service.dart';
 import '../../models/app_user.dart';
+import '../../models/household.dart';
 import 'app_forms.dart';
 
 const _hintStyle = TextStyle(color: Color(0xFF94A3B8), fontSize: 12, height: 1.4);
@@ -645,6 +646,252 @@ class _ExtensionInstallDialogState extends State<ExtensionInstallDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fermer')),
+      ],
+    );
+  }
+}
+
+/// Configuration administrateur de l'API Gemini (génération directe d'avis).
+class GeminiConfigDialog extends StatefulWidget {
+  final Household household;
+  const GeminiConfigDialog({super.key, required this.household});
+
+  @override
+  State<GeminiConfigDialog> createState() => _GeminiConfigDialogState();
+}
+
+class _GeminiConfigDialogState extends State<GeminiConfigDialog> {
+  static const _presets = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite'];
+  static const _emerald = Color(0xFF10B981);
+
+  final _apiKey = TextEditingController();
+  late final _model = TextEditingController(text: widget.household.geminiModel);
+  bool _hidden = true;
+  bool _saving = false;
+  bool _testing = false;
+  String? _error;
+  String? _testOk;
+
+  bool get _busy => _saving || _testing;
+
+  @override
+  void dispose() {
+    _apiKey.dispose();
+    _model.dispose();
+    super.dispose();
+  }
+
+  Future<void> _test() async {
+    if (_busy) return;
+    final key = _apiKey.text.trim();
+    final model = _model.text.trim();
+    if (!widget.household.geminiConfigured && key.isEmpty) {
+      setState(() {
+        _error = 'Saisissez une clé API Gemini avant de tester.';
+        _testOk = null;
+      });
+      return;
+    }
+    setState(() {
+      _testing = true;
+      _error = null;
+      _testOk = null;
+    });
+    try {
+      final testedModel = await AccountService.testGeminiConfig(
+        apiKey: key.isEmpty ? null : key,
+        model: model.isEmpty ? null : model,
+      );
+      if (mounted) setState(() => _testOk = 'Connexion réussie ($testedModel).');
+    } catch (failure) {
+      if (mounted) setState(() => _error = describeError(failure));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final key = _apiKey.text.trim();
+    final model = _model.text.trim();
+    if (!widget.household.geminiConfigured && key.isEmpty) {
+      setState(() {
+        _error = 'Saisissez une clé API Gemini.';
+        _testOk = null;
+      });
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+      _testOk = null;
+    });
+    try {
+      final updated = await AccountService.updateGeminiConfig(
+        apiKey: key.isEmpty ? null : key,
+        model: model.isEmpty ? null : model,
+      );
+      if (mounted) Navigator.of(context).pop(updated);
+    } catch (failure) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = describeError(failure);
+        });
+      }
+    }
+  }
+
+  Future<void> _clearKey() async {
+    if (_busy) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+      _testOk = null;
+    });
+    try {
+      final updated = await AccountService.updateGeminiConfig(apiKey: '');
+      if (mounted) Navigator.of(context).pop(updated);
+    } catch (failure) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = describeError(failure);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final configured = widget.household.geminiConfigured;
+    final currentModel = _model.text.trim();
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('API Gemini (génération directe)'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Permet de générer un avis en un clic depuis chaque fiche, en complément du mode MCP. '
+              'La clé est stockée uniquement sur votre serveur et exclue de l’export ZIP.',
+              style: _hintStyle,
+            ),
+            const SizedBox(height: 14),
+            if (_error case final message?) ...[
+              ErrorBanner(message),
+              const SizedBox(height: 12),
+            ],
+            if (_testOk case final message?) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _emerald.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _emerald.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_outline_rounded, color: _emerald, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(message, style: const TextStyle(color: Color(0xFF6EE7B7), fontSize: 13)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _apiKey,
+              obscureText: _hidden,
+              autocorrect: false,
+              enableSuggestions: false,
+              inputFormatters: [LengthLimitingTextInputFormatter(200)],
+              decoration: vineInputDecoration(
+                'Clé API Gemini',
+                hint: configured
+                    ? 'Laisser vide pour conserver (${widget.household.geminiKeyHint})'
+                    : 'Clé créée dans Google AI Studio',
+                helper: configured
+                    ? 'Clé actuelle enregistrée (${widget.household.geminiKeyHint}). Saisissez-en une nouvelle pour la remplacer.'
+                    : 'Utilise les crédits ou la facturation associés à cette clé Google AI Studio.',
+                suffixIcon: IconButton(
+                  tooltip: _hidden ? 'Afficher la clé' : 'Masquer la clé',
+                  icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
+                  onPressed: () => setState(() => _hidden = !_hidden),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _model,
+              autocorrect: false,
+              enableSuggestions: false,
+              inputFormatters: [LengthLimitingTextInputFormatter(64)],
+              onChanged: (_) => setState(() {}),
+              decoration: vineInputDecoration(
+                'Modèle Gemini',
+                hint: 'gemini-2.5-flash',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final preset in _presets)
+                  ChoiceChip(
+                    label: Text(preset, style: const TextStyle(fontSize: 12)),
+                    selected: currentModel == preset,
+                    onSelected: _busy
+                        ? null
+                        : (_) => setState(() {
+                            _model.text = preset;
+                            _testOk = null;
+                          }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _test,
+              icon: _testing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.network_check_rounded, size: 18),
+              label: Text(_testing ? 'Test en cours…' : 'Tester la connexion'),
+            ),
+            if (configured) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _clearKey,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: const Text('Supprimer la clé enregistrée'),
+                  style: TextButton.styleFrom(foregroundColor: const Color(0xFFFDA4AF)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(_saving ? 'Un instant…' : 'Enregistrer'),
+        ),
       ],
     );
   }

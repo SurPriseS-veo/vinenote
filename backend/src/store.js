@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { transaction } from './db.js';
+import { DEFAULT_GEMINI_MODEL } from './gemini.js';
 import { ApiError } from './validation.js';
 import { AWAITING_REVIEW, PENDING_STATUSES, planItem, planPendingReconcile } from './import-plan.js';
 
@@ -52,11 +53,40 @@ export class Store {
   // --- Foyer ---
 
   household() {
+    const ai = this.geminiPublicConfig();
     return {
       name: this.#setting('householdName') ?? 'Mon foyer',
       aiReviewPrompt: this.#setting('aiReviewPrompt') ?? '',
+      geminiConfigured: ai.configured,
+      geminiModel: ai.model,
+      geminiKeyHint: ai.keyHint,
       accountStats: this.accountStats(),
     };
+  }
+
+  /** État public de la configuration Gemini : ne renvoie jamais la clé en clair. */
+  geminiPublicConfig() {
+    const key = this.#setting('geminiApiKey') ?? '';
+    const model = this.#setting('geminiModel') ?? DEFAULT_GEMINI_MODEL;
+    return {
+      configured: key.length > 0,
+      model,
+      keyHint: key.length >= 4 ? `…${key.slice(-4)}` : '',
+    };
+  }
+
+  /** Clé et modèle pour les appels serveur uniquement (jamais exposés aux clients ni à l'export ZIP). */
+  geminiSecretConfig() {
+    return {
+      apiKey: this.#setting('geminiApiKey') ?? '',
+      model: this.#setting('geminiModel') ?? DEFAULT_GEMINI_MODEL,
+    };
+  }
+
+  updateGeminiConfig({ apiKey, model }) {
+    if (apiKey !== undefined) this.#saveSetting('geminiApiKey', apiKey);
+    if (model !== undefined) this.#saveSetting('geminiModel', model);
+    return this.geminiPublicConfig();
   }
 
   updateHousehold({ name, aiReviewPrompt }) {

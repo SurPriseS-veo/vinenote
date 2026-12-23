@@ -243,8 +243,9 @@ test('member edits are bounded before they reach the table', () => {
 
 test('household: default name, renamed by the administrator, stats attached', () => {
   const { store } = open();
-  assert.deepEqual(store.household(), { name: 'Mon foyer', aiReviewPrompt: '', accountStats: null });
+  const base = { geminiConfigured: false, geminiModel: 'gemini-2.5-flash', geminiKeyHint: '' };
+  assert.deepEqual(store.household(), { name: 'Mon foyer', aiReviewPrompt: '', ...base, accountStats: null });
   store.stats({ tier: 'Or' }, T0);
-  assert.deepEqual(store.renameHousehold('Famille Martin'), { name: 'Famille Martin', aiReviewPrompt: '', accountStats: { tier: 'Or', updatedAt: iso(T0) } });
+  assert.deepEqual(store.renameHousehold('Famille Martin'), { name: 'Famille Martin', aiReviewPrompt: '', ...base, accountStats: { tier: 'Or', updatedAt: iso(T0) } });
   assert.equal(store.updateHousehold({ aiReviewPrompt: 'Style sobre.' }).aiReviewPrompt, 'Style sobre.');
 });
