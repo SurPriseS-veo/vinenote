@@ -9,7 +9,7 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const LIST_MODELS_TIMEOUT_MS = 15_000;
 const MAX_MODEL_PAGES = 3;
 const MODEL_ID_RE = /^gemini-[a-z0-9._-]{1,56}$/i;
-const EXCLUDED_MODEL_RE = /(embedding|imagen|veo|aqa|tts|native-audio|-audio|-live|live-|-image|image-generation|robotics|computer-use|translate|decision)/i;
+const EXCLUDED_MODEL_RE = /(embedding|imagen|veo|aqa|tts|native-audio|-audio|-live|live-|-image|image-generation|robotics|computer-use|translate|transcribe|decision)/i;
 
 const BASE_SYSTEM_INSTRUCTION = [
   'Tu es un assistant qui rédige un avis client Amazon Vine honnête, naturel et humain à partir des notes, de la note (/5), des points forts/faibles et des photos de test fournis par l’utilisateur.',
@@ -50,7 +50,11 @@ function mapHttpError(status) {
 function extractText(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return '';
-  return parts.filter(part => typeof part?.text === 'string').map(part => part.text).join('').trim();
+  return parts
+    .filter(part => typeof part?.text === 'string' && part.thought !== true)
+    .map(part => part.text)
+    .join('')
+    .trim();
 }
 
 function modelVersion(id) {
@@ -168,7 +172,6 @@ export function createGemini({ fetchImpl = fetch, logger = console } = {}) {
         model,
         body: {
           contents: [{ role: 'user', parts: [{ text: 'Réponds uniquement OK.' }] }],
-          generationConfig: { maxOutputTokens: 8, temperature: 0 },
         },
       });
       return { ok: true, model };

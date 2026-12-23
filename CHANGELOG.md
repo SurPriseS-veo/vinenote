@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.7.2
+
+- **API Gemini — Compatibilité des modèles à réflexion (Gemini 3.x / Gemini 4)** : suppression du plafond `maxOutputTokens: 8` lors du test de connexion (qui provoquait *« L'API Gemini n'a renvoyé aucun texte »* sur les modèles à réflexion comme `gemini-4-helium`, `gemini-4-hydrogen`, `gemini-4-neon` ou `gemini-3.8-flash`), filtrage des blocs internes `thought: true` dans les réponses et exclusion des modèles de transcription audio (`*-transcribe`) de la liste proposée.
+
 ## 2.7.1
 
 - **API Gemini — Liste dynamique des modèles disponibles** : la fenêtre *Paramètres → Extension et agents IA → API Gemini* charge automatiquement (et propose un bouton *Lister les modèles* / *Actualiser*) les modèles Gemini compatibles (`generateContent`) disponibles pour votre clé via le serveur (`POST /v1/ai-config/models`), triés des générations les plus récentes aux plus anciennes.

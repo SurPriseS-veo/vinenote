@@ -36,7 +36,16 @@ test('Gemini client: sends key only in header, includes notes, prompts and JPEG 
     logger: { error() {} },
     fetchImpl: async (url, init) => {
       calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
-      return okJson('Très bonne veste légère pour la mi-saison.');
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: {
+            parts: [
+              { text: 'Réflexion interne à ignorer.', thought: true },
+              { text: 'Très bonne veste légère pour la mi-saison.' },
+            ],
+          },
+        }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     },
   });
 
@@ -60,8 +69,9 @@ test('Gemini client: sends key only in header, includes notes, prompts and JPEG 
   assert.match(parts[0].text, /Fais 2 paragraphes\./);
   assert.deepEqual(parts[1], { inlineData: { mimeType: 'image/jpeg', data: JPEG.toString('base64') } });
 
-  // Test de connexion + mappage des erreurs HTTP sans exposer la clé.
+  // Test de connexion (sans maxOutputTokens trop bas qui bloquerait les modèles à réflexion) + mappage des erreurs HTTP.
   assert.deepEqual(await gemini.testConnection({ apiKey: FAKE_KEY }), { ok: true, model: DEFAULT_GEMINI_MODEL });
+  assert.equal(calls[1].body.generationConfig, undefined);
   for (const [status, expectedStatus, pattern] of [
     [401, 502, /Clé API Gemini invalide/],
     [404, 502, /Modèle Gemini introuvable/],
@@ -97,6 +107,7 @@ test('Gemini HTTP routes: admin configures and tests key (never leaked), member 
             { name: 'models/gemini-3.5-flash', displayName: 'Gemini 3.5 Flash', supportedGenerationMethods: ['generateContent'] },
             { name: 'models/text-embedding-004', displayName: 'Embedding', supportedGenerationMethods: ['embedContent'] },
             { name: 'models/gemini-2.5-flash-tts', displayName: 'TTS', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/gemini-3.5-transcribe', displayName: 'Transcribe', supportedGenerationMethods: ['generateContent'] },
           ],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
