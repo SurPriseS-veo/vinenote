@@ -447,7 +447,13 @@ void main() {
 
   testWidgets('L’administrateur configure, teste et supprime la clé API Gemini', (tester) async {
     final instance = _Instance();
-    instance.api.on('POST /v1/ai-config/test', (_) => {'ok': true, 'model': 'gemini-2.5-pro'});
+    instance.api.on('POST /v1/ai-config/models', (_) => {
+      'models': [
+        {'id': 'gemini-3.5-flash', 'displayName': 'Gemini 3.5 Flash', 'description': ''},
+        {'id': 'gemini-2.5-pro', 'displayName': 'Gemini 2.5 Pro', 'description': ''},
+      ],
+    });
+    instance.api.on('POST /v1/ai-config/test', (_) => {'ok': true, 'model': 'gemini-3.5-flash'});
     instance.api.on('PATCH /v1/ai-config', (_) {
       final body = instance.api.body('PATCH /v1/ai-config');
       final apiKey = body['apiKey'] as String?;
@@ -456,7 +462,7 @@ void main() {
         'name': 'Foyer test',
         'aiReviewPrompt': '',
         'geminiConfigured': configured,
-        'geminiModel': body['model'] ?? 'gemini-2.5-pro',
+        'geminiModel': body['model'] ?? 'gemini-3.5-flash',
         'geminiKeyHint': configured ? '…9876' : '',
         'accountStats': null,
       };
@@ -469,29 +475,35 @@ void main() {
     await tester.tap(find.text('API Gemini (génération directe)'));
     await tester.pumpAndSettle();
     await tester.enterText(_field('Clé API Gemini'), 'test-gemini-secret-key-9876');
-    await tester.tap(find.text('gemini-2.5-pro'));
+    await tester.tap(find.text('Lister les modèles'));
+    await tester.pumpAndSettle();
+    expect(instance.api.body('POST /v1/ai-config/models'), {'apiKey': 'test-gemini-secret-key-9876'});
+    expect(find.text('Modèles disponibles (2)'), findsOneWidget);
+    await tester.tap(find.text('gemini-3.5-flash'));
     await tester.pump();
 
     await tester.tap(find.text('Tester la connexion'));
     await tester.pumpAndSettle();
     expect(instance.api.body('POST /v1/ai-config/test'), {
       'apiKey': 'test-gemini-secret-key-9876',
-      'model': 'gemini-2.5-pro',
+      'model': 'gemini-3.5-flash',
     });
-    expect(find.text('Connexion réussie (gemini-2.5-pro).'), findsOneWidget);
+    expect(find.text('Connexion réussie (gemini-3.5-flash).'), findsOneWidget);
 
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
     expect(instance.api.body('PATCH /v1/ai-config'), {
       'apiKey': 'test-gemini-secret-key-9876',
-      'model': 'gemini-2.5-pro',
+      'model': 'gemini-3.5-flash',
     });
     expect(instance.renamed?.geminiConfigured, isTrue);
-    expect(find.text('Activée · gemini-2.5-pro (clé …9876)'), findsOneWidget);
+    expect(find.text('Activée · gemini-3.5-flash (clé …9876)'), findsOneWidget);
 
-    // Suppression de la clé
+    // Réouverture : les modèles se chargent automatiquement avec la clé enregistrée, puis suppression.
     await tester.tap(find.text('API Gemini (génération directe)'));
     await tester.pumpAndSettle();
+    expect(instance.api.count('POST /v1/ai-config/models'), 2);
+    expect(find.text('Modèles disponibles (2)'), findsOneWidget);
     await tester.tap(find.text('Supprimer la clé enregistrée'));
     await tester.pumpAndSettle();
     expect(instance.api.body('PATCH /v1/ai-config'), {'apiKey': ''});

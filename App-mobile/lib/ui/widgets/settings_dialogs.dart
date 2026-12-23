@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -669,16 +671,52 @@ class _GeminiConfigDialogState extends State<GeminiConfigDialog> {
   bool _hidden = true;
   bool _saving = false;
   bool _testing = false;
+  bool _loadingModels = false;
+  List<GeminiModelInfo>? _availableModels;
   String? _error;
   String? _testOk;
 
   bool get _busy => _saving || _testing;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.household.geminiConfigured) {
+      unawaited(_loadModels(silent: true));
+    }
+  }
+
+  @override
   void dispose() {
     _apiKey.dispose();
     _model.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadModels({bool silent = false}) async {
+    if (_loadingModels) return;
+    final key = _apiKey.text.trim();
+    if (!widget.household.geminiConfigured && key.isEmpty) {
+      if (!silent) {
+        setState(() {
+          _error = 'Saisissez une clé API Gemini avant de lister les modèles.';
+          _testOk = null;
+        });
+      }
+      return;
+    }
+    setState(() {
+      _loadingModels = true;
+      if (!silent) _error = null;
+    });
+    try {
+      final models = await AccountService.listGeminiModels(apiKey: key.isEmpty ? null : key);
+      if (mounted) setState(() => _availableModels = models);
+    } catch (failure) {
+      if (mounted && !silent) setState(() => _error = describeError(failure));
+    } finally {
+      if (mounted) setState(() => _loadingModels = false);
+    }
   }
 
   Future<void> _test() async {
@@ -702,7 +740,10 @@ class _GeminiConfigDialogState extends State<GeminiConfigDialog> {
         apiKey: key.isEmpty ? null : key,
         model: model.isEmpty ? null : model,
       );
-      if (mounted) setState(() => _testOk = 'Connexion réussie ($testedModel).');
+      if (mounted) {
+        setState(() => _testOk = 'Connexion réussie ($testedModel).');
+        if (_availableModels == null) unawaited(_loadModels(silent: true));
+      }
     } catch (failure) {
       if (mounted) setState(() => _error = describeError(failure));
     } finally {
@@ -839,23 +880,77 @@ class _GeminiConfigDialogState extends State<GeminiConfigDialog> {
               ),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (final preset in _presets)
-                  ChoiceChip(
-                    label: Text(preset, style: const TextStyle(fontSize: 12)),
-                    selected: currentModel == preset,
-                    onSelected: _busy
-                        ? null
-                        : (_) => setState(() {
-                            _model.text = preset;
-                            _testOk = null;
-                          }),
+                Text(
+                  _availableModels != null
+                      ? 'Modèles disponibles (${_availableModels!.length})'
+                      : 'Modèles courants',
+                  style: _hintStyle,
+                ),
+                TextButton.icon(
+                  onPressed: _busy || _loadingModels ? null : () => _loadModels(),
+                  icon: _loadingModels
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(_availableModels != null ? 'Actualiser' : 'Lister les modèles'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   ),
+                ),
               ],
             ),
+            const SizedBox(height: 6),
+            if (_availableModels case final models? when models.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 150),
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final model in models)
+                        Tooltip(
+                          message: model.displayName,
+                          child: ChoiceChip(
+                            label: Text(model.id, style: const TextStyle(fontSize: 12)),
+                            selected: currentModel == model.id,
+                            onSelected: _busy
+                                ? null
+                                : (_) => setState(() {
+                                    _model.text = model.id;
+                                    _testOk = null;
+                                  }),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final preset in _presets)
+                    ChoiceChip(
+                      label: Text(preset, style: const TextStyle(fontSize: 12)),
+                      selected: currentModel == preset,
+                      onSelected: _busy
+                          ? null
+                          : (_) => setState(() {
+                              _model.text = preset;
+                              _testOk = null;
+                            }),
+                    ),
+                ],
+              ),
             const SizedBox(height: 14),
             OutlinedButton.icon(
               onPressed: _busy ? null : _test,

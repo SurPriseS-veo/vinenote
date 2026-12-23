@@ -89,7 +89,17 @@ test('Gemini HTTP routes: admin configures and tests key (never leaked), member 
   const photos = new Photos(db, dir);
   const gemini = createGemini({
     logger: { error() {} },
-    fetchImpl: async (_url, init) => {
+    fetchImpl: async (url, init) => {
+      if (init.method === 'GET' && url.includes('/v1beta/models')) {
+        return new Response(JSON.stringify({
+          models: [
+            { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/gemini-3.5-flash', displayName: 'Gemini 3.5 Flash', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/text-embedding-004', displayName: 'Embedding', supportedGenerationMethods: ['embedContent'] },
+            { name: 'models/gemini-2.5-flash-tts', displayName: 'TTS', supportedGenerationMethods: ['generateContent'] },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       const body = JSON.parse(init.body);
       const isPing = body.contents?.[0]?.parts?.[0]?.text === 'Réponds uniquement OK.';
       return okJson(isPing ? 'OK' : 'Avis généré directement par Gemini.');
@@ -133,6 +143,13 @@ test('Gemini HTTP routes: admin configures and tests key (never leaked), member 
   // Seul l'admin peut configurer ou tester la clé.
   assert.equal((await member('PATCH', '/v1/ai-config', { apiKey: FAKE_KEY })).status, 403);
   assert.equal((await member('POST', '/v1/ai-config/test', {})).status, 403);
+  assert.equal((await member('POST', '/v1/ai-config/models', {})).status, 403);
+  assert.equal((await admin('POST', '/v1/ai-config/models', {})).status, 409);
+
+  // L'admin peut déjà lister les modèles avec une clé saisie avant enregistrement.
+  const listedBefore = await admin('POST', '/v1/ai-config/models', { apiKey: FAKE_KEY });
+  assert.equal(listedBefore.status, 200);
+  assert.deepEqual(listedBefore.body.models.map(m => m.id), ['gemini-3.5-flash', 'gemini-2.5-flash']);
 
   // L'admin configure et teste : la clé complète ne ressort jamais.
   const configured = await admin('PATCH', '/v1/ai-config', { apiKey: FAKE_KEY, model: 'gemini-2.5-pro' });
@@ -142,6 +159,10 @@ test('Gemini HTTP routes: admin configures and tests key (never leaked), member 
 
   const tested = await admin('POST', '/v1/ai-config/test', {});
   assert.deepEqual(tested, { status: 200, body: { ok: true, model: 'gemini-2.5-pro' } });
+
+  const listedSaved = await admin('POST', '/v1/ai-config/models', {});
+  assert.equal(listedSaved.status, 200);
+  assert.deepEqual(listedSaved.body.models.map(m => m.id), ['gemini-3.5-flash', 'gemini-2.5-flash']);
 
   // Un membre génère directement l'avis : reviewDraft reste intact, aiReview est rempli, la file est close.
   store.updateAiReview('B000000001', { requested: true }, T0);

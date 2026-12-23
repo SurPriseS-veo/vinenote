@@ -112,6 +112,7 @@ Corps et réponses en JSON. Session requise sauf mention contraire ; « admin »
 | PATCH `/v1/household` | Admin. `{name?, aiReviewPrompt?}` |
 | PATCH `/v1/ai-config` | Admin. `{apiKey?, model?}` : enregistre, met à jour ou efface (`apiKey:""`) la clé API Gemini et le modèle utilisé pour la génération directe |
 | POST `/v1/ai-config/test` | Admin. `{apiKey?, model?}` : vérifie la connexion à l'API Gemini (avec la clé saisie ou celle enregistrée) |
+| POST `/v1/ai-config/models` | Admin. `{apiKey?}` : liste en direct les modèles Gemini compatibles (`generateContent`) accessibles avec la clé saisie ou enregistrée |
 | GET `/v1/items` | `?status=&pendingOnly=true&aiReviewRequestedOnly=true&aiReviewReadyOnly=true&disposition=&search=&limit=&cursor=&updatedSince=` → `{items, nextCursor}`, du plus récent au plus ancien ; 50 par page, 200 au plus |
 | GET `/v1/items/counts` | `{total, ordered, received, testing, reviewed, validated, aiReviewRequested, aiReviewReady, updatedAt}` ; `updatedAt` est la date de la dernière écriture d'un article |
 | GET `/v1/items/{asin}` | Un article |

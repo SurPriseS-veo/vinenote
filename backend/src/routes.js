@@ -231,6 +231,14 @@ export function buildRoutes({ store, accounts, photos, mcp, extension, gemini })
         const model = overrides.model ?? saved.model;
         return gemini.testConnection({ apiKey, model });
       } },
+    { method: 'POST', path: /^\/v1\/ai-config\/models$/, access: 'admin', body: true,
+      handle: async ({ body }) => {
+        if (!gemini) throw new ApiError(503, 'Génération Gemini indisponible sur ce serveur.');
+        const overrides = validateGeminiConfig(body, { allowEmpty: true });
+        const saved = store.geminiSecretConfig();
+        const apiKey = overrides.apiKey !== undefined && overrides.apiKey !== '' ? overrides.apiKey : saved.apiKey;
+        return { models: await gemini.listModels({ apiKey }) };
+      } },
     { method: 'PATCH', path: asin('/status'), access: 'member', body: true, handle: ({ params: [id], body }) => {
       object(body, ['status'], 'Corps');
       return store.updateStatus(id, validateStatus(body.status));

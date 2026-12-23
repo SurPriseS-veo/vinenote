@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.7.1
+
+- **API Gemini — Liste dynamique des modèles disponibles** : la fenêtre *Paramètres → Extension et agents IA → API Gemini* charge automatiquement (et propose un bouton *Lister les modèles* / *Actualiser*) les modèles Gemini compatibles (`generateContent`) disponibles pour votre clé via le serveur (`POST /v1/ai-config/models`), triés des générations les plus récentes aux plus anciennes.
+
 ## 2.7.0
 
 - **Génération d'avis IA directe via l'API Gemini (facultative, en complément de MCP)** : l'administrateur peut saisir une clé API Google AI Studio et choisir le modèle (`gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-2.5-flash-lite` ou personnalisé) dans *Paramètres → Extension et agents IA → API Gemini*, avec bouton *Tester la connexion*. La clé reste uniquement sur le serveur (jamais renvoyée aux clients, jamais journalisée, exclue de l'export ZIP). Une fois activée, le bloc *Avis rédigé par l'IA* propose la génération directe en un clic (avec notes, note `/5`, points forts/faibles, photos JPEG et consignes globales/ponctuelles) tout en gardant le serveur MCP disponible en parallèle.

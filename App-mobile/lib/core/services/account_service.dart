@@ -26,6 +26,25 @@ class PhotoUsage {
   }
 }
 
+/// Modèle Gemini proposé par l'API Google pour la rédaction d'avis.
+class GeminiModelInfo {
+  final String id;
+  final String displayName;
+  final String description;
+  const GeminiModelInfo({required this.id, required this.displayName, this.description = ''});
+
+  factory GeminiModelInfo.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] as String? ?? '';
+    return GeminiModelInfo(
+      id: id,
+      displayName: (json['displayName'] as String?)?.trim().isNotEmpty == true
+          ? (json['displayName'] as String).trim()
+          : id,
+      description: json['description'] as String? ?? '',
+    );
+  }
+}
+
 /// Réglages de l'instance : membres, jetons d'accès, photos, export.
 class AccountService {
   static ApiClient get _api => ApiClient.instance;
@@ -100,6 +119,17 @@ class AccountService {
       'model': ?model,
     }) as Map<String, dynamic>;
     return data['model'] as String? ?? model ?? 'gemini-2.5-flash';
+  }
+
+  /// Liste les modèles Gemini disponibles pour la clé saisie ou enregistrée.
+  static Future<List<GeminiModelInfo>> listGeminiModels({String? apiKey}) async {
+    final data = await _api.post('/v1/ai-config/models', body: {
+      'apiKey': ?apiKey,
+    }) as Map<String, dynamic>;
+    return [
+      for (final entry in data['models'] as List<dynamic>? ?? const <dynamic>[])
+        GeminiModelInfo.fromJson(entry as Map<String, dynamic>),
+    ];
   }
 
   // --- Jetons d'accès (extension, agents IA) ---

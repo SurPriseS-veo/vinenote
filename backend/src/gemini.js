@@ -6,6 +6,10 @@ const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models
 const MAX_INLINE_PHOTOS = 6;
 const MAX_INLINE_PHOTO_BYTES = 8 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60_000;
+const LIST_MODELS_TIMEOUT_MS = 15_000;
+const MAX_MODEL_PAGES = 3;
+const MODEL_ID_RE = /^gemini-[a-z0-9._-]{1,56}$/i;
+const EXCLUDED_MODEL_RE = /(embedding|imagen|veo|aqa|tts|native-audio|-audio|-live|live-|-image|image-generation|robotics|computer-use|translate|decision)/i;
 
 const BASE_SYSTEM_INSTRUCTION = [
   'Tu es un assistant qui rédige un avis client Amazon Vine honnête, naturel et humain à partir des notes, de la note (/5), des points forts/faibles et des photos de test fournis par l’utilisateur.',
@@ -49,6 +53,23 @@ function extractText(payload) {
   return parts.filter(part => typeof part?.text === 'string').map(part => part.text).join('').trim();
 }
 
+function modelVersion(id) {
+  const match = /^gemini-(\d+)(?:\.(\d+))?/i.exec(id);
+  if (!match) return [0, 0];
+  return [Number(match[1]), Number(match[2] ?? 0)];
+}
+
+function compareModels(a, b) {
+  const [majA, minA] = modelVersion(a.id);
+  const [majB, minB] = modelVersion(b.id);
+  if (majA !== majB) return majB - majA;
+  if (minA !== minB) return minB - minA;
+  const unstable = id => /(preview|exp|-\d{3}$|-\d{2}-\d{4}$)/i.test(id) ? 1 : 0;
+  const diff = unstable(a.id) - unstable(b.id);
+  if (diff !== 0) return diff;
+  return a.id.localeCompare(b.id);
+}
+
 /**
  * Client léger pour l'API Gemini (REST officiel, sans dépendance npm).
  * La clé voyage uniquement dans l'en-tête `x-goog-api-key`, jamais dans l'URL ni dans les journaux.
@@ -89,6 +110,58 @@ export function createGemini({ fetchImpl = fetch, logger = console } = {}) {
   }
 
   return {
+    async listModels({ apiKey }) {
+      if (!apiKey) throw new ApiError(409, 'Aucune clé API Gemini configurée dans les paramètres.');
+      const seen = new Map();
+      let pageToken = '';
+      for (let page = 0; page < MAX_MODEL_PAGES; page++) {
+        const url = new URL(GEMINI_API_BASE);
+        url.searchParams.set('pageSize', '100');
+        if (pageToken) url.searchParams.set('pageToken', pageToken);
+        let response;
+        try {
+          response = await fetchImpl(url.toString(), {
+            method: 'GET',
+            headers: { 'x-goog-api-key': apiKey },
+            signal: AbortSignal.timeout(LIST_MODELS_TIMEOUT_MS),
+          });
+        } catch (error) {
+          logger.error('VineNote Gemini: network failure', { code: error?.name ?? 'network' });
+          if (error?.name === 'TimeoutError') throw new ApiError(504, 'L’API Gemini met trop de temps à répondre. Réessayez.');
+          throw new ApiError(502, 'Impossible de joindre l’API Gemini. Vérifiez la connexion Internet du serveur.');
+        }
+        if (!response.ok) {
+          logger.error('VineNote Gemini: HTTP error', { status: response.status });
+          throw mapHttpError(response.status);
+        }
+        let payload;
+        try {
+          payload = await response.json();
+        } catch {
+          throw new ApiError(502, 'Réponse illisible de l’API Gemini.');
+        }
+        const entries = Array.isArray(payload?.models) ? payload.models : [];
+        for (const entry of entries) {
+          const rawName = typeof entry?.name === 'string' ? entry.name.trim() : '';
+          const id = rawName.startsWith('models/') ? rawName.slice('models/'.length) : rawName;
+          const methods = Array.isArray(entry?.supportedGenerationMethods) ? entry.supportedGenerationMethods : [];
+          if (!methods.includes('generateContent')) continue;
+          if (!MODEL_ID_RE.test(id) || EXCLUDED_MODEL_RE.test(id)) continue;
+          if (seen.has(id)) continue;
+          const displayName = typeof entry?.displayName === 'string' && entry.displayName.trim()
+            ? entry.displayName.trim().slice(0, 120)
+            : id;
+          const description = typeof entry?.description === 'string'
+            ? entry.description.trim().slice(0, 240)
+            : '';
+          seen.set(id, { id, displayName, description });
+        }
+        pageToken = typeof payload?.nextPageToken === 'string' ? payload.nextPageToken.trim() : '';
+        if (!pageToken) break;
+      }
+      return [...seen.values()].sort(compareModels);
+    },
+
     async testConnection({ apiKey, model = DEFAULT_GEMINI_MODEL }) {
       await call({
         apiKey,
