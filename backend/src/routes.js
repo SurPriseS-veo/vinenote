@@ -196,7 +196,7 @@ export function buildRoutes({ store, accounts, photos, mcp, extension, gemini })
       handle: ({ params: [id], body }) => store.updateReview(id, validateReview(body)) },
     { method: 'PATCH', path: asin('/ai-review'), access: 'member', body: true,
       handle: ({ params: [id], body }) => store.updateAiReview(id, validateAiReview(body)) },
-    { method: 'POST', path: asin('/ai-review/generate'), access: 'member', body: true,
+    { method: 'POST', path: asin('/ai-review/generate'), access: 'member', body: true, timeout: 85_000,
       handle: async ({ params: [id], body }) => {
         if (!gemini) throw new ApiError(503, 'Génération Gemini indisponible sur ce serveur.');
         const { prompt } = validateGenerateAiReview(body);
@@ -222,7 +222,7 @@ export function buildRoutes({ store, accounts, photos, mcp, extension, gemini })
         store.updateGeminiConfig(validateGeminiConfig(body));
         return store.household();
       } },
-    { method: 'POST', path: /^\/v1\/ai-config\/test$/, access: 'admin', body: true,
+    { method: 'POST', path: /^\/v1\/ai-config\/test$/, access: 'admin', body: true, timeout: 85_000,
       handle: async ({ body }) => {
         if (!gemini) throw new ApiError(503, 'Génération Gemini indisponible sur ce serveur.');
         const overrides = validateGeminiConfig(body, { allowEmpty: true });
@@ -231,7 +231,7 @@ export function buildRoutes({ store, accounts, photos, mcp, extension, gemini })
         const model = overrides.model ?? saved.model;
         return gemini.testConnection({ apiKey, model });
       } },
-    { method: 'POST', path: /^\/v1\/ai-config\/models$/, access: 'admin', body: true,
+    { method: 'POST', path: /^\/v1\/ai-config\/models$/, access: 'admin', body: true, timeout: 30_000,
       handle: async ({ body }) => {
         if (!gemini) throw new ApiError(503, 'Génération Gemini indisponible sur ce serveur.');
         const overrides = validateGeminiConfig(body, { allowEmpty: true });

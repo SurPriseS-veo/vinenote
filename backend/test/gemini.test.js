@@ -68,6 +68,7 @@ test('Gemini client: sends key only in header, includes notes, prompts and JPEG 
   assert.match(parts[0].text, /Agréable à porter/);
   assert.match(parts[0].text, /Fais 2 paragraphes\./);
   assert.deepEqual(parts[1], { inlineData: { mimeType: 'image/jpeg', data: JPEG.toString('base64') } });
+  assert.equal(calls[0].body.generationConfig, undefined);
 
   // Test de connexion (sans maxOutputTokens trop bas qui bloquerait les modèles à réflexion) + mappage des erreurs HTTP.
   assert.deepEqual(await gemini.testConnection({ apiKey: FAKE_KEY }), { ok: true, model: DEFAULT_GEMINI_MODEL });

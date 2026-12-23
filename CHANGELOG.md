@@ -1,5 +1,9 @@
 # Journal des changements
 
+## 2.7.3
+
+- **API Gemini — Correction de l'erreur 521 sur les modèles à réflexion (Gemini 4)** : relèvement du délai d'inactivité socket du serveur (`85 s` au lieu de `20 s`) sur les routes Gemini (`/v1/items/:asin/ai-review/generate` et `/v1/ai-config/test`) afin que le serveur ne coupe plus la connexion pendant la réflexion des modèles lents (ce qui renvoyait une erreur `521` derrière un proxy), et retrait du paramètre `temperature: 0.7` dans la génération d'avis pour laisser chaque modèle utiliser son réglage natif.
+
 ## 2.7.2
 
 - **API Gemini — Compatibilité des modèles à réflexion (Gemini 3.x / Gemini 4)** : suppression du plafond `maxOutputTokens: 8` lors du test de connexion (qui provoquait *« L'API Gemini n'a renvoyé aucun texte »* sur les modèles à réflexion comme `gemini-4-helium`, `gemini-4-hydrogen`, `gemini-4-neon` ou `gemini-3.8-flash`), filtrage des blocs internes `thought: true` dans les réponses et exclusion des modèles de transcription audio (`*-transcribe`) de la liste proposée.

@@ -142,6 +142,7 @@ export function createApiServer({ store, accounts, photos, mcp, extension, gemin
         Object.assign(context, { user: session.user, sessionToken: bearer ?? cookie, cookieSession: Boolean(cookie) });
         if (cookie && session.renewed) context.setSession(cookie);
       }
+      if (route.timeout) response.setTimeout(route.timeout);
       if (url.search && !route.query) throw new ApiError(400, 'Paramètres non autorisés.');
       if (route.body) context.body = await (route.body === true ? readJson(request) : readFile(request, route.body));
       // `raw` : la route écrit elle-même sa réponse (photo, archive ZIP, échange MCP).

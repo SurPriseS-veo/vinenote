@@ -114,10 +114,14 @@ class AccountService {
 
   /// Vérifie la connexion à l'API Gemini (clé saisie ou clé enregistrée côté serveur).
   static Future<String> testGeminiConfig({String? apiKey, String? model}) async {
-    final data = await _api.post('/v1/ai-config/test', body: {
-      'apiKey': ?apiKey,
-      'model': ?model,
-    }) as Map<String, dynamic>;
+    final data = await _api.post(
+      '/v1/ai-config/test',
+      body: {
+        'apiKey': ?apiKey,
+        'model': ?model,
+      },
+      timeout: const Duration(seconds: 85),
+    ) as Map<String, dynamic>;
     return data['model'] as String? ?? model ?? 'gemini-2.5-flash';
   }
 

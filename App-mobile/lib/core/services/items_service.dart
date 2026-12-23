@@ -172,7 +172,7 @@ class ItemsService implements ItemsSource {
       _api.post(
         '/v1/items/$asin/ai-review/generate',
         body: {'prompt': ?prompt},
-        timeout: const Duration(seconds: 75),
+        timeout: const Duration(seconds: 90),
       ),
       affectsCounts: true,
     );

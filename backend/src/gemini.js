@@ -5,7 +5,7 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_INLINE_PHOTOS = 6;
 const MAX_INLINE_PHOTO_BYTES = 8 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 70_000;
 const LIST_MODELS_TIMEOUT_MS = 15_000;
 const MAX_MODEL_PAGES = 3;
 const MODEL_ID_RE = /^gemini-[a-z0-9._-]{1,56}$/i;
@@ -206,7 +206,6 @@ export function createGemini({ fetchImpl = fetch, logger = console } = {}) {
         body: {
           systemInstruction: { parts: [{ text: buildSystemInstruction(householdPrompt) }] },
           contents: [{ role: 'user', parts }],
-          generationConfig: { temperature: 0.7 },
         },
       });
       return text.slice(0, 20000);
